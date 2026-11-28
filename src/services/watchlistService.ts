@@ -846,7 +846,15 @@ const completeShowInBackground = async (
         // Save all episodes - ensures individual episode tracking still works.
         // Note: watchlist_episodes only stores watched episodes, so all
         // inserted rows are watched by default.
-        await saveAllEpisodesForShow(tmdbId, watchlistId)
+        // Retry once on failure so a transient TMDB/Supabase hiccup doesn't
+        // leave the row set incomplete (which would otherwise let syncs revive
+        // the show as "watching" later).
+        try {
+            await saveAllEpisodesForShow(tmdbId, watchlistId)
+        } catch (err) {
+            console.error(`Episode persist failed for ${watchlistId}, retrying:`, err)
+            await saveAllEpisodesForShow(tmdbId, watchlistId)
+        }
     } catch (err) {
         console.error(`Failed to finalize fully-watched show ${watchlistId}:`, err)
     }
@@ -975,14 +983,18 @@ export const checkAndUpdateCompleted = async (watchlistId: string, tmdbId: numbe
 
         if (totalReleasedEpisodes === 0) return false
 
-        const watchedCount = await getWatchedEpisodeCount(watchlistId)
-
         // Only update if status is actually changing
         const { data: currentItem } = await supabase
             .from('watchlist')
-            .select('status')
+            .select('status, watched_episodes_count, total_episodes')
             .eq('id', watchlistId)
             .single()
+
+        const rawWatchedCount = await getWatchedEpisodeCount(watchlistId)
+        // Use the stored count as a floor so a fully-watched show can't be
+        // revived by an undercount of episode rows (interrupted persistence).
+        const storedWatchedCount = (currentItem as { watched_episodes_count?: number | null } | null)?.watched_episodes_count || 0
+        const watchedCount = Math.max(rawWatchedCount, storedWatchedCount)
 
         // Calculate the current season and episode from the actual last watched episode
         const { season: currentSeason, episode: currentEpisode } =
@@ -1309,7 +1321,8 @@ export const checkForNewSeasons = async (userId: string): Promise<{ updated: num
 
             try {
                 const details = await getTVDetails(show.tmdb_id)
-                const storedLastSeason = show.last_season_number || 1
+                const storedLastSeasonRaw = show.last_season_number as number | null | undefined
+                const storedMissing = !storedLastSeasonRaw || storedLastSeasonRaw <= 0
                 const releaseIndex = getReleaseIndex(await getShowAirSchedule(show.tmdb_id))
 
                 // TMDB occasionally bumps number_of_seasons with a season that has
@@ -1319,10 +1332,11 @@ export const checkForNewSeasons = async (userId: string): Promise<{ updated: num
                 const realSeasons = (details.seasons || [])
                     .filter((s: { season_number: number; episode_count?: number }) => s.season_number > 0 && (s.episode_count == null || s.episode_count > 0))
                 const latestRealSeason = realSeasons.reduce((max, s) => Math.max(max, s.season_number), 0) || 1
-                const hasNewSeason = latestRealSeason > storedLastSeason
-                const seasonNeedsRepair = storedLastSeason > latestRealSeason
+                const storedLastSeason = storedMissing ? latestRealSeason : (storedLastSeasonRaw as number)
+                const hasNewSeason = !storedMissing && latestRealSeason > storedLastSeason
+                const seasonNeedsRepair = !storedMissing && storedLastSeason > latestRealSeason
 
-                if (hasNewSeason || seasonNeedsRepair) {
+                if (hasNewSeason || seasonNeedsRepair || storedMissing) {
                     // Count released episodes across all seasons, keeping the
                     // per-season breakdown so an announced season can be told
                     // apart from one that is genuinely new.

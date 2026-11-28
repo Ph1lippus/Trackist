@@ -50,6 +50,45 @@ interface DetailModalState {
 
 const OPEN_PIN_STATE = { detailModalPin: true }
 
+// Query-param key used to make an open modal bookmarkable/shareable. The modal
+// still never triggers a route change, so the underlying page stays mounted;
+// this only mirrors the open stack into the address bar.
+const MODAL_PARAM = 'modal'
+
+const encodeStack = (stack: DetailEntry[]): string =>
+    stack
+        .map((e) => [e.type, e.id, e.season ?? '', e.episode ?? ''].join(':').replace(/:+$/, ''))
+        .join(',')
+
+const decodeStack = (value: string): DetailEntry[] | null => {
+    if (!value) return null
+    const entries: DetailEntry[] = []
+    for (const part of value.split(',')) {
+        const bits = part.split(':')
+        const type = bits[0] as DetailType
+        if (type !== 'movie' && type !== 'tv' && type !== 'person' && type !== 'episode') return null
+        const id = Number(bits[1])
+        if (!Number.isFinite(id)) return null
+        const season = bits[2] ? Number(bits[2]) : undefined
+        const episode = bits[3] ? Number(bits[3]) : undefined
+        entries.push({ type, id, season, episode })
+    }
+    return entries.length > 0 ? entries : null
+}
+
+const stripModalParam = (href: string): string => {
+    const url = new URL(href, window.location.origin)
+    url.searchParams.delete(MODAL_PARAM)
+    return url.pathname + url.search + url.hash
+}
+
+const withModalParam = (href: string, value: string | null): string => {
+    const url = new URL(href, window.location.origin)
+    if (value) url.searchParams.set(MODAL_PARAM, value)
+    else url.searchParams.delete(MODAL_PARAM)
+    return url.pathname + url.search + url.hash
+}
+
 // Persist the open modal across a refresh: the modal never changes the URL (it
 // pins the page it opened over), so a refresh reloads that page from scratch.
 // We save the stack to sessionStorage on every open/navigate/close and restore
@@ -119,29 +158,45 @@ export const detailEntryKey = (type: string, id: number, season?: number, episod
 // the exact same modal stack on top. Mirrors open(): pins one keep-alive
 // history entry so Back/device-back pops layers via the popstate handler.
 export const restoreDetailModal = (): void => {
-  let raw: string | null
-  try {
-    raw = sessionStorage.getItem(MODAL_STORAGE_KEY)
-  } catch {
-    return
-  }
-  if (!raw) return
+  // Prefer an explicit modal param in the URL (bookmark/share), then fall back
+  // to the sessionStorage snapshot (same-tab refresh).
+  let stack: DetailEntry[] | null = null
+  let backdropUrl: string | null = null
+  let backdropClassName: string | null = null
 
-  let data: StoredModalState
   try {
-    data = JSON.parse(raw) as StoredModalState
+    const fromUrl = decodeStack(new URL(window.location.href).searchParams.get(MODAL_PARAM) || '')
+    if (fromUrl) stack = fromUrl
   } catch {
-    return
+    // ignore
   }
 
-  const stack = Array.isArray(data.stack) && data.stack.length > 0 ? data.stack : null
-  if (!stack) return
+  if (!stack) {
+    let raw: string | null
+    try {
+      raw = sessionStorage.getItem(MODAL_STORAGE_KEY)
+    } catch {
+      return
+    }
+    if (!raw) return
+    let data: StoredModalState
+    try {
+      data = JSON.parse(raw) as StoredModalState
+    } catch {
+      return
+    }
+    stack = Array.isArray(data.stack) && data.stack.length > 0 ? data.stack : null
+    if (!stack) return
+    backdropUrl = data.backdropUrl ?? null
+    backdropClassName = data.backdropClassName ?? null
+  }
 
   const top = stack[stack.length - 1]
   baseTitlePathname = window.location.pathname
+  const cleanBase = stripModalParam(window.location.pathname + window.location.search + window.location.hash)
+  const pushedUrl = withModalParam(cleanBase, encodeStack(stack))
   try {
-    const href = window.location.href
-    window.history.pushState(OPEN_PIN_STATE, '', href)
+    window.history.pushState(OPEN_PIN_STATE, '', pushedUrl)
   } catch {
     return
   }
@@ -152,9 +207,9 @@ export const restoreDetailModal = (): void => {
     season: top.season,
     episode: top.episode,
     stack,
-    backdropUrl: top.backdropUrl ?? null,
-    backdropClassName: top.backdropClassName ?? null,
-    pinHref: window.location.pathname + window.location.search + window.location.hash,
+    backdropUrl: backdropUrl ?? top.backdropUrl ?? null,
+    backdropClassName: backdropClassName ?? top.backdropClassName ?? null,
+    pinHref: cleanBase,
   })
 }
 
@@ -200,28 +255,23 @@ const useDetailModalStore = create<DetailModalState>((set, get) => ({
   open: (type, id, season, episode, options) => {
     const current = get()
     const replace = options?.replace === true
+    // Underlying (param-free) URL captured on first open; used as pinHref and as
+    // the base for the bookmarkable modal URL.
+    const urlObj = new URL(window.location.href)
+    urlObj.searchParams.delete(MODAL_PARAM)
+    const cleanBase = urlObj.pathname + urlObj.search + urlObj.hash
+
     if (!current.isOpen) {
       baseTitle = document.title
       baseTitlePathname = window.location.pathname
-      const href = window.location.href
-      // Pin one synthetic history entry (same URL) so browser/device Back
-      // produces a popstate we can handle in DetailOverlay. The URL itself
-      // never changes, so React Router keeps rendering the page the modal was
-      // opened over and never unmounts it.
-      window.history.pushState(OPEN_PIN_STATE, '', href)
-      set({ pinHref: window.location.pathname + window.location.search + window.location.hash })
-      dbg('open first:', type, id, 'pinHref=', window.location.pathname + window.location.search + window.location.hash, 'histIdx=', (window.history.state as { idx?: number | null } | null)?.idx ?? null)
+      dbg('open first:', type, id, 'pinHref=', cleanBase)
     } else if (replace) {
-      // Replace the whole stack with just this entry (used by the random
-      // picker). The existing keep-alive history pin is reused, so Back/Escape
-      // closes the modal instead of walking back through previous picks, and
-      // no extra layers stay mounted/fetching.
       dbg('open replace:', type, id, 'prevStackLen=', current.stack.length)
     } else if (sameEntry(current.stack[current.stack.length - 1], type, id, season, episode)) {
       dbg('open ignored (same top):', type, id)
       return
     } else {
-      dbg('open layer:', type, id, 'stackLen=', current.stack.length, 'histIdx=', (window.history.state as { idx?: number | null } | null)?.idx ?? null)
+      dbg('open layer:', type, id, 'stackLen=', current.stack.length)
     }
 
     const stack = current.stack
@@ -230,8 +280,6 @@ const useDetailModalStore = create<DetailModalState>((set, get) => ({
           idx === stack.length - 1 ? { ...entry, backdropUrl: current.backdropUrl, backdropClassName: current.backdropClassName } : entry
         )
       : stack
-    // Re-opening a detail already somewhere in the stack rewinds to it (avoids
-    // duplicate layers that share the same scroll container key).
     const existing = stackWithBackdrop.findIndex((e) => sameEntry(e, type, id, season, episode))
     const nextStack: DetailEntry[] = replace
       ? [{ type, id, season, episode }]
@@ -239,21 +287,45 @@ const useDetailModalStore = create<DetailModalState>((set, get) => ({
         ? stackWithBackdrop.slice(0, existing + 1)
         : [...stackWithBackdrop, { type, id, season, episode }]
     const top = nextStack[nextStack.length - 1]
+    const encoded = encodeStack(nextStack)
 
-    set({
-      isOpen: true,
-      type: top.type,
-      id: top.id,
-      season: top.season,
-      episode: top.episode,
-      stack: nextStack,
-      // Keep the current backdropUrl visible during the layer transition instead of
-      // clearing it to null. The new layer's Detail* page will push its own
-      // backdropUrl via setBackdropUrl() in its useEffect. Without this, there's a
-      // brief flash where no backdrop renders and the starfield (35% opacity)
-      // bleeds through the transparent navbar — making it appear darker mid-transition.
-      backdropUrl: current.backdropUrl,
-    })
+    if (!current.isOpen) {
+      // Pin one synthetic history entry whose URL carries the modal param, so
+      // the address bar (and any bookmark) reflects the open detail while React
+      // Router still renders the underlying page (no route change).
+      const pushUrl = withModalParam(cleanBase, encoded)
+      try {
+        window.history.pushState(OPEN_PIN_STATE, '', pushUrl)
+      } catch {
+        // ignore
+      }
+      set({
+        isOpen: true,
+        type: top.type,
+        id: top.id,
+        season: top.season,
+        episode: top.episode,
+        stack: nextStack,
+        backdropUrl: current.backdropUrl,
+        pinHref: cleanBase,
+      })
+    } else {
+      // Layer or replace: update the modal param in place (no new history entry).
+      try {
+        window.history.replaceState(window.history.state, '', withModalParam(window.location.href, encoded))
+      } catch {
+        // ignore
+      }
+      set({
+        isOpen: true,
+        type: top.type,
+        id: top.id,
+        season: top.season,
+        episode: top.episode,
+        stack: nextStack,
+        backdropUrl: current.backdropUrl,
+      })
+    }
     persistModal(get())
   },
 
@@ -290,6 +362,11 @@ const useDetailModalStore = create<DetailModalState>((set, get) => ({
         const img = new window.Image()
         img.src = prevBackdrop
       }
+      try {
+        window.history.replaceState(window.history.state, '', withModalParam(window.location.href, encodeStack(stack)))
+      } catch {
+        // ignore
+      }
       set({
         isOpen: true,
         type: prev.type,
@@ -317,6 +394,16 @@ const useDetailModalStore = create<DetailModalState>((set, get) => ({
 
   close: () => {
     dbg('close called. histIdx=', (window.history.state as { idx?: number | null } | null)?.idx ?? null, 'location=', window.location.pathname + window.location.search + window.location.hash)
+    // Strip the modal param from the address bar so the clean page URL remains.
+    try {
+      const url = new URL(window.location.href)
+      if (url.searchParams.has(MODAL_PARAM)) {
+        url.searchParams.delete(MODAL_PARAM)
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+      }
+    } catch {
+      // ignore
+    }
     set({
       isOpen: false,
       type: null,

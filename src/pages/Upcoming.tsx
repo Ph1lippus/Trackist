@@ -323,7 +323,6 @@ const Upcoming: React.FC<UpcomingProps> = ({ currentMonth }) => {
                 .select('id')
                 .eq('user_id', user.id)
                 .eq('media_type', 'tv')
-                .not('last_season_number', 'is', null)
                 .or(`last_season_check.is.null,last_season_check.lt.${sixHoursAgo}`)
                 .limit(1)
 

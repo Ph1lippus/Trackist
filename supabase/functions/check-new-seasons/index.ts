@@ -181,7 +181,9 @@ serve(async (req: Request) => {
               }
 
               const details: TMDBTVDetails = await tmdbResponse.json()
-              const storedLastSeason = (show.last_season_number as number) || 1
+              const storedLastSeasonRaw = show.last_season_number as number | null | undefined
+              const storedMissing = !storedLastSeasonRaw || storedLastSeasonRaw <= 0
+              const storedLastSeason = storedMissing ? 0 : (storedLastSeasonRaw as number)
 
               // TMDB sometimes bumps number_of_seasons for a season that has no
               // episodes yet (announced/placeholder seasons). Only treat a season
@@ -191,14 +193,14 @@ serve(async (req: Request) => {
                 .filter((s) => s.season_number > 0 && (s.episode_count == null || s.episode_count > 0))
               const latestRealSeason = realSeasons.reduce((max, s) => Math.max(max, s.season_number), 0) || 1
 
-              const hasNewSeason = latestRealSeason > storedLastSeason
+              const hasNewSeason = !storedMissing && latestRealSeason > storedLastSeason
               // Heal rows corrupted by the old empty-season bump: if the stored
               // value points to a season with no episodes, roll it back so the
               // real season is still detected (instead of being masked) later.
-              const seasonNeedsRepair = storedLastSeason > latestRealSeason
+              const seasonNeedsRepair = !storedMissing && storedLastSeason > latestRealSeason
               let providersSynced = false
 
-              if (hasNewSeason || seasonNeedsRepair) {
+              if (hasNewSeason || seasonNeedsRepair || storedMissing) {
                 const updates: Record<string, unknown> = {
                   last_season_number: latestRealSeason,
                   total_seasons: latestRealSeason,
@@ -209,8 +211,28 @@ serve(async (req: Request) => {
                 }
 
                 const showStatus = show.status as string | undefined
+                // Only flip completed/caught_up -> watching when a genuinely NEW
+                // season has at least one released (aired) episode. An announced
+                // season with only future-dated episodes must not revive a
+                // fully-watched show. Rows that were never initialised (missing
+                // stored season) never flip.
                 if (hasNewSeason && (showStatus === 'completed' || showStatus === 'caught_up')) {
-                  updates.status = 'watching'
+                  const today = new Date().toISOString().slice(0, 10)
+                  let newSeasonHasReleasedEps = false
+                  for (let sn = storedLastSeason + 1; sn <= latestRealSeason; sn++) {
+                    try {
+                      const seasonRes = await fetch(`${TMDB_BASE_URL}/tv/${tmdbId}/season/${sn}?api_key=${TMDB_API_KEY}`)
+                      if (!seasonRes.ok) continue
+                      const seasonData = await seasonRes.json()
+                      const released = (seasonData.episodes || []).filter((ep: { air_date?: string }) => !!ep.air_date && ep.air_date <= today).length
+                      if (released > 0) { newSeasonHasReleasedEps = true; break }
+                    } catch (e) {
+                      console.error(`Failed to fetch season ${sn} for ${tmdbId}:`, e)
+                    }
+                  }
+                  if (newSeasonHasReleasedEps) {
+                    updates.status = 'watching'
+                  }
                 }
 
                 const { error: updateError } = await supabaseAdmin
@@ -247,7 +269,7 @@ serve(async (req: Request) => {
                 if (updateError) throw updateError
               }
 
-              return { updated: hasNewSeason || seasonNeedsRepair, providersSynced }
+              return { updated: hasNewSeason || seasonNeedsRepair || storedMissing, providersSynced }
             } catch (err) {
               console.error(`Failed to process show ${tmdbId}:`, err)
               throw err

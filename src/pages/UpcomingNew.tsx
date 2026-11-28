@@ -183,7 +183,6 @@ const UpcomingNew: React.FC = () => {
                 .select('id')
                 .eq('user_id', userId)
                 .eq('media_type', 'tv')
-                .not('last_season_number', 'is', null)
                 .or(`last_season_check.is.null,last_season_check.lt.${sixHoursAgo}`)
                 .limit(1)
 

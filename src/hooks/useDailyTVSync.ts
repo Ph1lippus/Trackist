@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { supabase } from '../services/supabaseClient'
-import { getTVDetails, getTVSeasonDetails } from '../services/tmdbService'
-import { getReleaseIndex, getShowAirSchedule, isEpisodeAired } from '../services/tvmazeService'
+import { getTVDetails } from '../services/tmdbService'
 import { countReleasedEpisodesAcrossSeasons } from '../services/watchlistService'
 import { useLibraryStore } from '../stores/useLibraryStore'
 import { getUTCTodayString } from '../utils/dateUtils'
@@ -13,6 +12,9 @@ interface SyncShow {
     last_season_check?: string | null
     /** Stored released-episode count, used to skip unchanged writes. */
     total_episodes?: number | null
+    /** Stored watched-episode count, used as a floor so a fully-watched show
+     *  can't be revived by an undercount of episode rows. */
+    watched_episodes_count?: number | null
 }
 
 // Lightweight result of a single show's sync — the fields the sweep computed
@@ -190,59 +192,48 @@ const syncCaughtUpShow = async (show: SyncShow): Promise<SyncResult | null> => {
 
     if (details.status === 'Ended' || details.status === 'Canceled') return null
 
-    const latestSeasonNumber = details.number_of_seasons || 1
+    // Compute the true released-episode total across ALL seasons.
+    const totalReleasedEpisodes = await countReleasedEpisodesAcrossSeasons(show.tmdb_id)
+    if (totalReleasedEpisodes <= 0) return null
 
-    const seasonData = await getTVSeasonDetails(show.tmdb_id, latestSeasonNumber)
-
-    // TVmaze air times refine which latest-season episodes are really out yet
-    const releaseIndex = getReleaseIndex(await getShowAirSchedule(show.tmdb_id))
-
-    // Count released episodes in the latest season using TVmaze airstamps.
-    const releasedInSeason = (seasonData.episodes || []).filter((ep: { episode_number: number; air_date?: string }) => {
-        return isEpisodeAired(releaseIndex, latestSeasonNumber, ep.episode_number, ep.air_date)
-    }).length
-
-    if (releasedInSeason === 0) return null
-
-    // Count how many of those latest-season episodes the user has watched.
-    const { count: watchedCount } = await supabase
+    // Baseline of what the user has already watched. Use the stored count as a
+    // floor so a fully-watched show can't be revived by an undercount of
+    // episode rows (e.g. interrupted "mark all watched" background save).
+    const { count: watchedRows } = await supabase
         .from('watchlist_episodes')
         .select('*', { count: 'exact', head: true })
         .eq('watchlist_id', show.id)
-        .eq('season_number', latestSeasonNumber)
 
-    const watched = watchedCount || 0
+    const storedWatched = show.watched_episodes_count || 0
+    const baseline = Math.max(watchedRows || 0, storedWatched)
 
-    // If there are released episodes the user hasn't watched, move back to watching.
-    if (releasedInSeason > watched) {
-        const nowIso = new Date().toISOString()
-        const totalReleasedEpisodes = await countReleasedEpisodesAcrossSeasons(show.tmdb_id)
+    // Only move back to watching when there is genuinely more released content
+    // than the user has already recorded as watched.
+    if (totalReleasedEpisodes <= baseline) return null
 
-        const { error } = await supabase
-            .from('watchlist')
-            .update({
-                status: 'watching',
-                total_episodes: totalReleasedEpisodes,
-                last_season_check: nowIso,
-                updated_at: nowIso
-            })
-            .eq('id', show.id)
-
-        if (error) {
-            console.error(`Failed to move caught_up show ${show.id} back to watching:`, error)
-            return null
-        }
-
-        return {
-            id: show.id,
+    const nowIso = new Date().toISOString()
+    const { error } = await supabase
+        .from('watchlist')
+        .update({
             status: 'watching',
             total_episodes: totalReleasedEpisodes,
             last_season_check: nowIso,
-            updated_at: nowIso,
-        }
+            updated_at: nowIso
+        })
+        .eq('id', show.id)
+
+    if (error) {
+        console.error(`Failed to move caught_up show ${show.id} back to watching:`, error)
+        return null
     }
 
-    return null
+    return {
+        id: show.id,
+        status: 'watching',
+        total_episodes: totalReleasedEpisodes,
+        last_season_check: nowIso,
+        updated_at: nowIso,
+    }
 }
 
 /**
@@ -256,7 +247,7 @@ const fetchUserTVShows = async (userId: string): Promise<SyncShow[]> => {
     while (hasMore) {
         const { data, error } = await supabase
             .from('watchlist')
-            .select('id, tmdb_id, status, last_season_check, total_episodes')
+            .select('id, tmdb_id, status, last_season_check, total_episodes, watched_episodes_count')
             .eq('user_id', userId)
             .in('media_type', ['tv'])
             .range(page * pageSize, (page + 1) * pageSize - 1)
