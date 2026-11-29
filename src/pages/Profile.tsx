@@ -65,6 +65,7 @@ const ProfilePage: React.FC = () => {
     const [activeTab, setActiveTab] = useState<TabType>('watching')
     const [currentUserWatchlistIds, setCurrentUserWatchlistIds] = useState<Set<number>>(new Set())
     const libraryWatchlistIds = useLibraryStore((state) => state.watchlistIds)
+    const libraryAllItems = useLibraryStore((state) => state.allItems)
     const isLibraryInitialized = useLibraryStore((state) => state.isInitialized)
     const { showIcons } = useMediaCardIcons()
 
@@ -258,6 +259,15 @@ const ProfilePage: React.FC = () => {
     }
 
     const isOwnProfile = currentUser?.id === profile?.id
+
+    // Keep the own profile's lists in sync with the library store so status
+    // changes (e.g. marking a show fully watched) reflect immediately without
+    // a manual refresh.
+    useEffect(() => {
+        if (!isOwnProfile || !isLibraryInitialized) return
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setWatchlistItems(libraryAllItems as WatchlistItem[])
+    }, [isOwnProfile, isLibraryInitialized, libraryAllItems])
     const profileIdentifier = profile?.display_name || username || ''
     const profileShareUrl = profileIdentifier
         ? new URL(`/Profile/${encodeURIComponent(profileIdentifier)}`, window.location.origin).toString()

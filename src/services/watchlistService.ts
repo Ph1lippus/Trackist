@@ -279,15 +279,28 @@ export const saveAllEpisodesForShow = async (tmdbId: number, watchlistId: string
             title: ep.name,
             still_path: ep.still_path ?? undefined,
             overview: ep.overview,
-            air_date: ep.air_date,
+            air_date: ep.air_date && ep.air_date.trim() !== '' ? ep.air_date : null,
             runtime: ep.runtime
         }))
 
         for (let i = 0; i < episodeInserts.length; i += batchSize) {
             const batch = episodeInserts.slice(i, i + batchSize)
-            await supabase.from('watchlist_episodes').upsert(batch, {
-                onConflict: 'watchlist_id,season_number,episode_number'
-            })
+            const attempt = async () => {
+                const { error } = await supabase.from('watchlist_episodes').upsert(batch, {
+                    onConflict: 'watchlist_id,season_number,episode_number'
+                })
+                if (error) throw error
+            }
+            try {
+                await attempt()
+            } catch (err) {
+                console.error(`Failed to upsert episodes for season ${season} of show ${tmdbId} (batch ${i}), retrying:`, err)
+                try {
+                    await attempt()
+                } catch (retryErr) {
+                    console.error(`Retry failed for season ${season} of show ${tmdbId} (batch ${i}):`, retryErr)
+                }
+            }
         }
     }
 }

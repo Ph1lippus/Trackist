@@ -1024,19 +1024,42 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
      */
     const markWatchlistFullyWatched = async (wlId: string): Promise<void> => {
         if (!details) return
-        await markShowAsFullyWatched(wlId, details.id, { awaitPersist: true })
-        const watchedEps = await getWatchedEpisodes(wlId)
-        watchedKeysCache.current.clear()
-        for (const ep of watchedEps) {
-            watchedKeysCache.current.add(`${ep.season_number}-${ep.episode_number}`)
+        try {
+            const newStatus = await markShowAsFullyWatched(wlId, details.id, { awaitPersist: true })
+            console.log('[markFullyWatched] status:', newStatus, 'watchlistId:', wlId)
+
+            // Prefer the rows that actually landed in the DB so we reflect reality,
+            // but never let an empty/partial read-back wipe a show that is now
+            // completed. Fall back to the cached episode list when the read is empty.
+            const watchedEps = await getWatchedEpisodes(wlId)
+            watchedKeysCache.current.clear()
+
+            if (watchedEps.length > 0) {
+                for (const ep of watchedEps) {
+                    watchedKeysCache.current.add(`${ep.season_number}-${ep.episode_number}`)
+                }
+            } else {
+                // DB read-back was empty (network/RLS/partial insert). Keep the
+                // show marked as fully watched locally so the UI stays correct.
+                Array.from(seasonCache.current.entries()).forEach(([, seasonEps]) => {
+                    for (const ep of seasonEps) {
+                        watchedKeysCache.current.add(`${ep.season_number}-${ep.episode_number}`)
+                    }
+                })
+            }
+
+            Array.from(seasonCache.current.entries()).forEach(([seasonNum, seasonEps]) => {
+                seasonCache.current.set(seasonNum, seasonEps.map(ep => ({
+                    ...ep,
+                    watched: true,
+                })))
+            })
+            setEpisodes(prev => prev.map(ep => ({ ...ep, watched: true })))
+            console.log('[markFullyWatched] watched keys:', watchedKeysCache.current.size)
+        } catch (err) {
+            console.error('[markFullyWatched] failed:', err)
+            throw err
         }
-        Array.from(seasonCache.current.entries()).forEach(([seasonNum, seasonEps]) => {
-            seasonCache.current.set(seasonNum, seasonEps.map(ep => ({
-                ...ep,
-                watched: true,
-            })))
-        })
-        setEpisodes(prev => prev.map(ep => ({ ...ep, watched: true })))
     }
 
     /**
@@ -1330,7 +1353,7 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                                     // The show was just added (planning), so this explicit mark-as-watched
                                                     // action always completes it ΓÇö celebrate right away instead of waiting
                                                     // on the status persist + background episode-saving.
-                                                    launchCosmicConfetti()
+                                                    try { launchCosmicConfetti() } catch (e) { console.error('confetti failed:', e) }
                                                     // Gold standard: just set the status directly - no need to insert every episode
                                                     await markWatchlistFullyWatched(newWatchlistId)
                                                 }
@@ -1484,7 +1507,7 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                                     // The show was just added (planning), so this explicit mark-as-watched
                                                     // action always completes it ΓÇö celebrate right away instead of waiting
                                                     // on the status persist + background episode-saving.
-                                                    launchCosmicConfetti()
+                                                    try { launchCosmicConfetti() } catch (e) { console.error('confetti failed:', e) }
                                                     // Gold standard: just set the status directly - no need to insert every episode
                                                     await markWatchlistFullyWatched(newWatchlistId)
                                                 }
@@ -1902,15 +1925,26 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                 // This modal only opens with markAsWatched=true for shows that aren't
                                 // finished yet, so celebrate the intent immediately instead of waiting
                                 // on the status persist + background episode-saving.
-                                launchCosmicConfetti()
+                                try { launchCosmicConfetti() } catch (e) { console.error('confetti failed:', e) }
                                 await markWatchlistFullyWatched(watchlistId)
                             } else {
                                 const success = await removeAllWatchedEpisodes(watchlistId)
                                 if (!success) throw new Error('Failed to unmark all episodes')
-                                watchedKeysCache.current = new Set()
+                                watchedKeysCache.current.clear()
                             }
 
+                            // Only rebuild from the DB-derived set when it is non-empty.
+                            // An empty read-back (partial insert / network hiccup) must
+                            // not wipe a show that is now fully watched.
                             const refreshCached = () => {
+                                if (newWatchedState && watchedKeysCache.current.size === 0) {
+                                    // Keep everything marked watched locally.
+                                    Array.from(seasonCache.current.entries()).forEach(([seasonNum, seasonEps]) => {
+                                        seasonCache.current.set(seasonNum, seasonEps.map(ep => ({ ...ep, watched: true })))
+                                    })
+                                    setEpisodes(prev => prev.map(ep => ({ ...ep, watched: true })))
+                                    return
+                                }
                                 Array.from(seasonCache.current.entries()).forEach(([seasonNum, seasonEps]) => {
                                     seasonCache.current.set(seasonNum, seasonEps.map(ep => ({
                                         ...ep,
@@ -1929,6 +1963,9 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                             void (async () => {
                                 try {
                                     await useLibraryStore.getState().refreshItem(watchlistId)
+                                    // Invalidate profile cache so Finished page reflects the change.
+                                    const { invalidateUserCache } = await import('../services/cacheService')
+                                    await invalidateUserCache()
                                 } catch (syncError) {
                                     console.error('Failed to synchronize watchlist after eye toggle:', syncError)
                                 }
