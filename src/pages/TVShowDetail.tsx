@@ -101,6 +101,7 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
         markAll: boolean
         isUnwatch: boolean
     } | null>(null)
+    const [pendingEpisodeOpen, setPendingEpisodeOpen] = useState<LocalEpisode | null>(null)
     const [removeEpisodeModal, setRemoveEpisodeModal] = useState<{
         isOpen: boolean
         episode: LocalEpisode
@@ -698,6 +699,23 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
         const numId = Number(id)
         useDetailModalStore.getState().setRememberedSeason(numId, selectedSeason || rowSeason)
         useDetailModalStore.getState().open('episode', numId, rowSeason, rowEpisode)
+    }
+
+    const openEpisodeDetail = (episode: LocalEpisode) => {
+        if (!id) return
+        if (isInModal) {
+            openEpisodeModal(episode.season_number, episode.episode_number)
+        } else {
+            navigate(`/tv/${id}/season/${episode.season_number}/episode/${episode.episode_number}`)
+        }
+    }
+
+    const requestOpenEpisode = (episode: LocalEpisode) => {
+        if (!episode.watched) {
+            setPendingEpisodeOpen(episode)
+            return
+        }
+        openEpisodeDetail(episode)
     }
 
     const hasUnwatchedEpisodesBefore = (episode: LocalEpisode): boolean => {
@@ -1665,11 +1683,7 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                              className={`detail-page__episode-card ${ep.watched ? 'watched' : ''} ${!isEpisodeReleased(ep) ? 'unreleased' : ''} ${!ep.still_path ? 'no-poster' : ''}`}
                                              onClick={(e) => {
                                                 if (isMobile && (e.target as HTMLElement).closest('.detail-page__episode-still')) {
-                                                    if (isInModal && id) {
-                                                        openEpisodeModal(ep.season_number, ep.episode_number)
-                                                    } else {
-                                                        navigate(`/tv/${id}/season/${ep.season_number}/episode/${ep.episode_number}`)
-                                                    }
+                                                    requestOpenEpisode(ep)
                                                     return
                                                 }
                                                 if (isEpisodeReleased(ep)) {
@@ -1712,11 +1726,7 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                                 className="detail-page__episode-ellipsis-btn"
                                                 onClick={(e) => {
                                                     e.stopPropagation()
-                                                    if (isInModal && id) {
-                                                        openEpisodeModal(ep.season_number, ep.episode_number)
-                                                    } else {
-                                                        navigate(`/tv/${id}/season/${ep.season_number}/episode/${ep.episode_number}`)
-                                                    }
+                                                    requestOpenEpisode(ep)
                                                 }}
                                                 title="View episode details"
                                             >
@@ -1840,11 +1850,7 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                                     className="detail-page__episode-ellipsis-btn"
                                                     onClick={(e) => {
                                                         e.stopPropagation()
-                                                        if (isInModal && id) {
-                                                            openEpisodeModal(ep.season_number, ep.episode_number)
-                                                        } else {
-                                                            navigate(`/tv/${id}/season/${ep.season_number}/episode/${ep.episode_number}`)
-                                                        }
+                                                        requestOpenEpisode(ep)
                                                     }}
                                                     title="View episode details"
                                                 >
@@ -1882,6 +1888,21 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                     cancelText="Cancel"
                     confirmColor={confirmModal.isUnwatch ? "danger" : "success"}
                     confirmLoading={episodeModalLoading !== null}
+                />
+            )}
+            {pendingEpisodeOpen && (
+                <ConfirmModal
+                    isOpen={true}
+                    title="Spoiler warning"
+                    message={`You haven't marked S${pendingEpisodeOpen.season_number}E${pendingEpisodeOpen.episode_number} as watched. Opening this episode may reveal spoilers. Do you want to continue?`}
+                    onConfirm={() => {
+                        const episode = pendingEpisodeOpen
+                        setPendingEpisodeOpen(null)
+                        openEpisodeDetail(episode)
+                    }}
+                    onCancel={() => setPendingEpisodeOpen(null)}
+                    confirmText="Open episode"
+                    cancelText="Cancel"
                 />
             )}
             {removeEpisodeModal && (

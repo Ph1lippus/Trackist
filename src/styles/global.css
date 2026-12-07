@@ -1,4 +1,7 @@
 @media (max-width: 768px) {
+    .detail-page__episode-card:not(.watched) .detail-page__episode-still img {
+        filter: blur(2px)!important;
+    }
     .detail-page__main, .detail-page__main--episode {
         margin-bottom: 20rem;
     }
@@ -133,7 +136,7 @@
         border-radius: 0px!important;
     }
     .detail-page__episode-still{
-        border-radius: 0px 12px 12px 0px;
+        border-radius: 0px 12px 12px 0px!important;
     }
     .detail-page__episode-card{
         border-radius: 0px!important;
@@ -361,10 +364,10 @@
         -webkit-backdrop-filter: none !important;
     }
     /* Remove expensive image blur on unwatched episode cards for mobile performance */
-    .detail-page__episode-still img {
+    /* .detail-page__episode-still img {
         filter: none !important;
         scale: 1.20;
-    }
+    } */
 
     /* Solid backgrounds instead of translucent overlays */
 
@@ -1882,15 +1885,24 @@ select.navbar-filter-field option {
     .watchlist-grid--collapsed {
         max-height: calc(var(--collapsed-rows, 1) * 200px);
     }
+        .detail-page__content {
+        padding: 0rem;
+    }
 }
 @media (min-width: 481px) and (max-width: 768px) {
     .watchlist-grid--collapsed {
         max-height: calc(var(--collapsed-rows, 1) * 220px);
     }
+        .detail-page__content {
+        padding: 0rem;
+    }
 }
 @media (min-width: 769px) and (max-width: 1200px) {
     .watchlist-grid--collapsed {
         max-height: calc(var(--collapsed-rows, 1) * 240px);
+    }
+        .detail-page__content {
+        padding: 0rem;
     }
 }
 @media (min-width: 1201px) {
@@ -3594,6 +3606,7 @@ html.native-app *::-webkit-scrollbar {
     flex-shrink: 0;
     overflow: hidden;
     aspect-ratio: 16 / 9;
+    border-radius: 20px;
 }
 .detail-page__episode-still img {
     border-radius: 20px;
@@ -3602,10 +3615,7 @@ html.native-app *::-webkit-scrollbar {
     object-fit: cover;
 }
 .detail-page__episode-card:not(.watched) .detail-page__episode-still img {
-    filter: saturate(0.9) brightness(0.96);
-}
-.detail-page__episode-card.watched .detail-page__episode-still img {
-    opacity: 0.8;
+    filter: blur(4px);
 }
 .detail-page__episode-info {
     flex: 1;
