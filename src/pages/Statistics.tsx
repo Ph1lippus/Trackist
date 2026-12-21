@@ -2,6 +2,8 @@ import React, { useEffect, useState, useMemo } from 'react'
 import { supabase } from '../services/supabaseClient'
 import { useLibraryStore } from '../stores/useLibraryStore'
 import { usePageTitle } from '../hooks/usePageTitle'
+import ConfirmModal from '../components/modals/ConfirmModal'
+import { deleteRewatchEvent, getRewatchEvents, type RewatchEvent } from '../services/rewatchService'
 
 interface EpisodeStats {
     totalEpisodesWatched: number
@@ -17,6 +19,29 @@ const formatHours = (minutes: number): string => {
 const Statistics: React.FC = () => {
     usePageTitle('Track1st - Statistics')
     const [episodeStats, setEpisodeStats] = useState<EpisodeStats>({ totalEpisodesWatched: 0, totalWatchTimeMinutes: 0 })
+    const [rewatchEvents, setRewatchEvents] = useState<RewatchEvent[]>([])
+    const [rewatchLoading, setRewatchLoading] = useState(true)
+    const [rewatchError, setRewatchError] = useState<string | null>(null)
+    const [rewatchToRemove, setRewatchToRemove] = useState<RewatchEvent | null>(null)
+    const [rewatchRemovalLoading, setRewatchRemovalLoading] = useState(false)
+    const [rewatchRemovalError, setRewatchRemovalError] = useState<string | null>(null)
+
+    const handleRemoveRewatch = async () => {
+        if (!rewatchToRemove || rewatchRemovalLoading) return
+
+        setRewatchRemovalLoading(true)
+        setRewatchRemovalError(null)
+        try {
+            await deleteRewatchEvent(rewatchToRemove.id)
+            setRewatchEvents(events => events.filter(event => event.id !== rewatchToRemove.id))
+            setRewatchToRemove(null)
+        } catch (error) {
+            console.error('Failed to remove rewatch event:', error)
+            setRewatchRemovalError('This rewatch entry could not be removed. Please try again.')
+        } finally {
+            setRewatchRemovalLoading(false)
+        }
+    }
 
     useEffect(() => {
         const fetchEpisodeStats = async () => {
@@ -35,6 +60,23 @@ const Statistics: React.FC = () => {
         fetchEpisodeStats()
     }, [])
 
+    useEffect(() => {
+        let active = true
+        void getRewatchEvents()
+            .then(events => {
+                if (active) setRewatchEvents(events)
+            })
+            .catch((err: unknown) => {
+                console.error('Failed to fetch rewatch statistics:', err)
+                if (active) setRewatchError('Rewatch statistics could not be loaded.')
+            })
+            .finally(() => {
+                if (active) setRewatchLoading(false)
+            })
+
+        return () => { active = false }
+    }, [])
+
     const items = useLibraryStore((state) => state.allItems)
 
     const stats = useMemo(() => {
@@ -50,6 +92,7 @@ const Statistics: React.FC = () => {
 
         const moviesCompleted = movies.filter(i => i.status === 'completed').length
         const tvCompleted = tvShows.filter(i => i.status === 'completed').length
+        const tvCaughtUp = tvShows.filter(i => i.status === 'caught_up').length
 
         const scoredItems = items.filter(i => i.vote_average != null && i.vote_average > 0)
         const avgScore = scoredItems.length > 0
@@ -94,9 +137,6 @@ const Statistics: React.FC = () => {
             .map(([year, count]) => ({ year, count }))
 
         const tvInProgress = tvShows.filter(i => i.status === 'watching' || i.status === 'caught_up')
-        const avgEpisodesPerShow = tvShows.length > 0
-            ? Math.round(episodeStats.totalEpisodesWatched / tvShows.length)
-            : 0
         const avgProgressInWatching = tvInProgress.length > 0
             ? Math.round(tvInProgress.reduce((sum, i) => sum + (i.current_episode || 0), 0) / tvInProgress.length)
             : 0
@@ -104,12 +144,77 @@ const Statistics: React.FC = () => {
         const movieCompletionRate = movies.length > 0 ? Math.round((moviesCompleted / movies.length) * 100) : 0
         const tvCompletionRate = tvShows.length > 0 ? Math.round((tvCompleted / tvShows.length) * 100) : 0
 
-        const avgWatchTimePerEpisode = episodeStats.totalEpisodesWatched > 0
-            ? Math.round(episodeStats.totalWatchTimeMinutes / episodeStats.totalEpisodesWatched)
-            : 0
+        const rewatchGroups = new Map<string, {
+            mediaCatalogId: string
+            title: string
+            media_type: 'movie' | 'tv'
+            count: number
+            movieCount: number
+            episodeCount: number
+            tvShowCount: number
+        }>()
+        let movieRewatchCount = 0
+        let episodeRewatchCount = 0
+        let tvShowRewatchCount = 0
+        for (const event of rewatchEvents) {
+            if (event.event_type === 'movie') movieRewatchCount++
+            else if (event.event_type === 'episode') episodeRewatchCount++
+            else tvShowRewatchCount++
 
-        const totalWatchHours = Math.round(episodeStats.totalWatchTimeMinutes / 60)
-        const totalDaysWatching = Math.round(episodeStats.totalWatchTimeMinutes / 1440)
+            const group = rewatchGroups.get(event.media_catalog_id) ?? {
+                mediaCatalogId: event.media_catalog_id,
+                title: event.title,
+                media_type: event.media_type,
+                count: 0,
+                movieCount: 0,
+                episodeCount: 0,
+                tvShowCount: 0
+            }
+            group.count++
+            if (event.event_type === 'movie') group.movieCount++
+            else if (event.event_type === 'episode') group.episodeCount++
+            else group.tvShowCount++
+            rewatchGroups.set(event.media_catalog_id, group)
+        }
+
+        const rewatchByMonthMap = new Map<string, number>()
+        const currentMonth = new Date()
+        const rewatchMonths = Array.from({ length: 12 }, (_, index) => {
+            const date = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 11 + index, 1)
+            const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+            rewatchByMonthMap.set(key, 0)
+            return { key, label: date.toLocaleString(undefined, { month: 'short' }) }
+        })
+        for (const event of rewatchEvents) {
+            const date = new Date(event.watched_at)
+            if (Number.isNaN(date.getTime())) continue
+            const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+            if (rewatchByMonthMap.has(key)) {
+                rewatchByMonthMap.set(key, (rewatchByMonthMap.get(key) ?? 0) + 1)
+            }
+        }
+        const rewatchTimeline = rewatchMonths.map(month => ({
+            ...month,
+            count: rewatchByMonthMap.get(month.key) ?? 0
+        }))
+        const topRewatched = [...rewatchGroups.values()]
+            .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title))
+            .slice(0, 5)
+        const totalEpisodeViewings = episodeStats.totalEpisodesWatched + episodeRewatchCount
+        const completedMovieCount = movies.filter(item => item.completed_at).length
+        const totalViewingEvents = completedMovieCount + episodeStats.totalEpisodesWatched + rewatchEvents.length
+        const totalTvWatchTimeMinutes = episodeStats.totalWatchTimeMinutes + rewatchEvents.reduce(
+            (total, event) => total + (event.event_type === 'episode' ? event.runtime_minutes ?? 0 : 0),
+            0
+        )
+        const avgEpisodesPerShow = tvShows.length > 0
+            ? Math.round(totalEpisodeViewings / tvShows.length)
+            : 0
+        const avgWatchTimePerEpisode = totalEpisodeViewings > 0
+            ? Math.round(totalTvWatchTimeMinutes / totalEpisodeViewings)
+            : 0
+        const totalWatchHours = Math.round(totalTvWatchTimeMinutes / 60)
+        const totalDaysWatching = Math.round(totalTvWatchTimeMinutes / 1440)
 
         const mostAddedType = items.length > 0
             ? (movies.length >= tvShows.length ? 'Movies' : 'TV Shows')
@@ -131,6 +236,7 @@ const Statistics: React.FC = () => {
             totalPaused,
             moviesCompleted,
             tvCompleted,
+            tvCaughtUp,
             avgScore,
             highestScored,
             lowestScored,
@@ -145,12 +251,21 @@ const Statistics: React.FC = () => {
             totalWatchHours,
             totalDaysWatching,
             totalEpisodesWatched: episodeStats.totalEpisodesWatched,
-            totalWatchTimeMinutes: episodeStats.totalWatchTimeMinutes,
+            totalEpisodeViewings,
+            totalViewingEvents,
+            totalWatchTimeMinutes: totalTvWatchTimeMinutes,
+            totalRewatchEvents: rewatchEvents.length,
+            movieRewatchCount,
+            episodeRewatchCount,
+            tvShowRewatchCount,
+            rewatchedTitleCount: new Set(rewatchEvents.map(event => event.media_catalog_id)).size,
+            rewatchTimeline,
+            topRewatched,
             mostAddedType,
             thisMonthCompleted: thisMonth,
             lastMonthCompleted: lastMonth
         }
-    }, [items, episodeStats])
+    }, [items, episodeStats, rewatchEvents])
 
     const statusData = useMemo(() => {
         return [
@@ -165,6 +280,7 @@ const Statistics: React.FC = () => {
 
     const maxScoreCount = Math.max(...stats.scoreBuckets.map(b => b.count), 1)
     const maxYearCount = Math.max(...stats.yearsAdded.map(y => y.count), 1)
+    const maxRewatchMonth = Math.max(...stats.rewatchTimeline.map(month => month.count), 1)
 
     return (
         <div className="statistics-page">
@@ -178,27 +294,55 @@ const Statistics: React.FC = () => {
                     <div className="stats-hero__grid">
                         <div className="stats-hero-card stats-hero-card--primary">
                             <div className="stats-hero-card__value">{stats.totalItems}</div>
-                            <div className="stats-hero-card__label">Total Items</div>
+                            <div className="stats-hero-card__label">Titles</div>
                         </div>
                         <div className="stats-hero-card stats-hero-card--mint">
-                            <div className="stats-hero-card__value">{stats.totalCompleted}</div>
-                            <div className="stats-hero-card__label">Completed</div>
+                            <div className="stats-hero-card__value">{stats.moviesCompleted}</div>
+                            <div className="stats-hero-card__label">Movies Finished</div>
                         </div>
                         <div className="stats-hero-card stats-hero-card--gold">
+                            <div className="stats-hero-card__value">{stats.tvCompleted}</div>
+                            <div className="stats-hero-card__label">Shows Finished</div>
+                        </div>
+                        <div className="stats-hero-card stats-hero-card--blue">
+                            <div className="stats-hero-card__value">{stats.tvCaughtUp}</div>
+                            <div className="stats-hero-card__label">Shows Caught Up</div>
+                        </div>
+                        <div className="stats-hero-card stats-hero-card--orange">
                             <div className="stats-hero-card__value">{stats.totalWatching}</div>
                             <div className="stats-hero-card__label">Watching</div>
                         </div>
+                        <div className="stats-hero-card stats-hero-card--cyan">
+                            <div className="stats-hero-card__value">{stats.totalPlanning}</div>
+                            <div className="stats-hero-card__label">Planned</div>
+                        </div>
                         <div className="stats-hero-card stats-hero-card--blue">
-                            <div className="stats-hero-card__value">{stats.totalEpisodesWatched.toLocaleString()}</div>
-                            <div className="stats-hero-card__label">Episodes Watched</div>
+                            <div className="stats-hero-card__value">{stats.completionRate}%</div>
+                            <div className="stats-hero-card__label">Completion</div>
+                        </div>
+                        <div className="stats-hero-card stats-hero-card--teal">
+                            <div className="stats-hero-card__value">{rewatchLoading || rewatchError ? '—' : stats.movieRewatchCount.toLocaleString()}</div>
+                            <div className="stats-hero-card__label">Movie Replays</div>
+                        </div>
+                        <div className="stats-hero-card stats-hero-card--purple">
+                            <div className="stats-hero-card__value">{rewatchLoading || rewatchError ? '—' : stats.episodeRewatchCount.toLocaleString()}</div>
+                            <div className="stats-hero-card__label">Episode Replays</div>
+                        </div>
+                        <div className="stats-hero-card stats-hero-card--pink">
+                            <div className="stats-hero-card__value">{rewatchLoading || rewatchError ? '—' : stats.tvShowRewatchCount.toLocaleString()}</div>
+                            <div className="stats-hero-card__label">Show Replays</div>
+                        </div>
+                        <div className="stats-hero-card stats-hero-card--blue">
+                            <div className="stats-hero-card__value">{stats.totalEpisodeViewings.toLocaleString()}</div>
+                            <div className="stats-hero-card__label">Episode Views</div>
                         </div>
                         <div className="stats-hero-card stats-hero-card--purple">
                             <div className="stats-hero-card__value">{formatHours(stats.totalWatchTimeMinutes)}</div>
-                            <div className="stats-hero-card__label">Watch Time</div>
+                            <div className="stats-hero-card__label">TV Time</div>
                         </div>
-                        <div className="stats-hero-card stats-hero-card--pink">
-                            <div className="stats-hero-card__value">{stats.avgScore !== null ? stats.avgScore : '—'}</div>
-                            <div className="stats-hero-card__label">Avg TMDB Score</div>
+                        <div className="stats-hero-card stats-hero-card--orange">
+                            <div className="stats-hero-card__value">{rewatchLoading || rewatchError ? '—' : stats.totalViewingEvents.toLocaleString()}</div>
+                            <div className="stats-hero-card__label">Total Views</div>
                         </div>
                     </div>
                 </div>
@@ -309,7 +453,7 @@ const Statistics: React.FC = () => {
                         </div>
                         <div className="stats-insight-card">
                             <div className="stats-insight-card__content">
-                                <div className="stats-insight-card__label">Avg Episodes Per Show</div>
+                                <div className="stats-insight-card__label">Avg Episode Viewings Per Show</div>
                                 <div className="stats-insight-card__value">{stats.avgEpisodesPerShow}</div>
                                 <div className="stats-insight-card__sub">across {stats.totalTvShows} shows</div>
                             </div>
@@ -323,9 +467,9 @@ const Statistics: React.FC = () => {
                         </div>
                         <div className="stats-insight-card">
                             <div className="stats-insight-card__content">
-                                <div className="stats-insight-card__label">Total Days Watching</div>
+                                <div className="stats-insight-card__label">Total TV Days Watching</div>
                                 <div className="stats-insight-card__value">{stats.totalDaysWatching.toLocaleString()}</div>
-                                <div className="stats-insight-card__sub">days of content</div>
+                                <div className="stats-insight-card__sub">episode runtime, including logged replays</div>
                             </div>
                         </div>
                         <div className="stats-insight-card">
@@ -350,7 +494,123 @@ const Statistics: React.FC = () => {
                             </div>
                         </div>
                     </div>
+
+                    <section className="stats-panel stats-rewatch-panel" aria-labelledby="stats-rewatch-title">
+                        <div className="stats-rewatch-panel__header">
+                            <div>
+                                <p className="stats-rewatch-panel__eyebrow">THE STORIES YOU RETURN TO</p>
+                                <h2 className="stats-panel__title" id="stats-rewatch-title">Rewatch activity</h2>
+                                <p className="stats-rewatch-panel__description">
+                                    Replay entries stay separate from your original progress. Remove an individual entry here if it was logged by mistake.
+                                </p>
+                            </div>
+                        </div>
+                        {rewatchLoading ? (
+                            <p className="stats-empty" aria-live="polite">Loading rewatch history…</p>
+                        ) : rewatchError ? (
+                            <p className="stats-error" role="alert">{rewatchError}</p>
+                        ) : (
+                            <>
+                                <div className="stats-rewatch-summary">
+                                    <div><strong>{stats.totalViewingEvents.toLocaleString()}</strong><span>Total recorded viewings</span></div>
+                                    <div><strong>{stats.movieRewatchCount.toLocaleString()}</strong><span>Movie rewatches</span></div>
+                                    <div><strong>{stats.episodeRewatchCount.toLocaleString()}</strong><span>TV episode replays</span></div>
+                                    <div><strong>{stats.tvShowRewatchCount.toLocaleString()}</strong><span>Completed TV rewatches</span></div>
+                                    <div><strong>{stats.rewatchedTitleCount.toLocaleString()}</strong><span>Titles revisited</span></div>
+                                </div>
+                                <div className="stats-rewatch-details">
+                                    <div className="stats-rewatch-chart">
+                                        <h3>Last 12 months</h3>
+                                        <div className="stats-rewatch-chart__bars" role="img" aria-label="Rewatch events over the last 12 months">
+                                            {stats.rewatchTimeline.map(month => (
+                                                <div className="stats-rewatch-chart__month" key={month.key} title={`${month.label}: ${month.count} rewatch records`}>
+                                                    <div className="stats-rewatch-chart__track">
+                                                        <span style={{ height: `${(month.count / maxRewatchMonth) * 100}%` }} />
+                                                    </div>
+                                                    <small>{month.label}</small>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <div className="stats-rewatch-top">
+                                        <h3>Most revisited</h3>
+                                        {stats.topRewatched.length ? (
+                                            <ol>
+                                                {stats.topRewatched.map(item => (
+                                                    <li key={item.mediaCatalogId}>
+                                                        <span>{item.title}</span>
+                                                        <small>
+                                                            {[
+                                                                item.movieCount ? `${item.movieCount} movie rewatches` : '',
+                                                                item.episodeCount ? `${item.episodeCount} episode replays` : '',
+                                                                item.tvShowCount ? `${item.tvShowCount} full-show rewatches` : ''
+                                                            ].filter(Boolean).join(' · ')}
+                                                        </small>
+                                                    </li>
+                                                ))}
+                                            </ol>
+                                        ) : <p className="stats-empty">Your rewatch favorites will show up here.</p>}
+                                    </div>
+                                </div>
+                                <div className="stats-rewatch-history">
+                                    <div className="stats-rewatch-history__heading">
+                                        <h3>Recent entries</h3>
+                                        <span>Remove individual mistakes</span>
+                                    </div>
+                                    {rewatchRemovalError && <p className="stats-error" role="alert">{rewatchRemovalError}</p>}
+                                    {rewatchEvents.length ? (
+                                        <ul>
+                                            {rewatchEvents.slice(0, 20).map(event => (
+                                                <li key={event.id}>
+                                                    <div className="stats-rewatch-history__details">
+                                                        <strong>{event.title}</strong>
+                                                        <span>
+                                                            {event.event_type === 'movie'
+                                                                ? 'Movie rewatch'
+                                                                : event.event_type === 'tv_show'
+                                                                    ? 'Completed TV rewatch'
+                                                                    : `Episode replay${event.season_number != null && event.episode_number != null
+                                                                        ? ` · S${String(event.season_number).padStart(2, '0')}E${String(event.episode_number).padStart(2, '0')}`
+                                                                        : ''}`}
+                                                        </span>
+                                                        <time dateTime={event.watched_at}>{new Date(event.watched_at).toLocaleDateString()}</time>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        className="stats-rewatch-history__remove"
+                                                        onClick={() => {
+                                                            setRewatchRemovalError(null)
+                                                            setRewatchToRemove(event)
+                                                        }}
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : <p className="stats-empty">No rewatch entries have been logged yet.</p>}
+                                </div>
+                            </>
+                        )}
+                    </section>
                 </div>
+                {rewatchToRemove && (
+                    <ConfirmModal
+                        isOpen={true}
+                        title="Remove Rewatch Entry"
+                        message={`${rewatchRemovalError ? `${rewatchRemovalError} ` : ''}Remove this ${rewatchToRemove.event_type === 'movie'
+                            ? 'movie rewatch'
+                            : rewatchToRemove.event_type === 'tv_show'
+                                ? 'completed TV rewatch'
+                                : 'episode replay'} for ${rewatchToRemove.title}? This also removes its contribution from your statistics and Finished profile cards.`}
+                        onConfirm={() => { void handleRemoveRewatch() }}
+                        onCancel={() => setRewatchToRemove(null)}
+                        confirmText="Remove Entry"
+                        cancelText="Keep Entry"
+                        confirmColor="danger"
+                        confirmLoading={rewatchRemovalLoading}
+                    />
+                )}
             </div>
         </div>
     )

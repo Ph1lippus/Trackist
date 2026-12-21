@@ -150,6 +150,7 @@ export interface WatchlistItem {
     id: string
     user_id: string
     media_type: 'movie' | 'tv'
+    media_catalog_id?: string
     tmdb_id?: number
     anilist_id?: number
     title: string

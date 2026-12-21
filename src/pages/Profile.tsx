@@ -23,6 +23,7 @@ import { useMobile } from '../contexts/useMobile'
 import MediaCard from '../components/media/MediaCard'
 import ConfirmModal from '../components/modals/ConfirmModal'
 import ShareButton from '../components/media/ShareButton'
+import { getRewatchEvents, type RewatchEvent } from '../services/rewatchService'
 
 interface ProfileData {
     id: string
@@ -46,6 +47,11 @@ interface UserList {
 
 type TabType = 'watching' | 'movies' | 'finished' | 'lists'
 
+interface FinishedProfileEntry {
+    key: string
+    item: WatchlistItem
+}
+
 const ProfilePage: React.FC = () => {
     const { username } = useParams<{ username: string }>()
     usePageTitle('Track1st - Profile')
@@ -60,6 +66,14 @@ const ProfilePage: React.FC = () => {
     const [showUnfollowModal, setShowUnfollowModal] = useState(false)
     const [watchlistItems, setWatchlistItems] = useState<WatchlistItem[]>([])
     const [userLists, setUserLists] = useState<UserList[]>([])
+    const [rewatchHistoryState, setRewatchHistoryState] = useState<{
+        profileId: string
+        events: RewatchEvent[]
+    } | null>(null)
+    const [rewatchHistoryErrorState, setRewatchHistoryErrorState] = useState<{
+        profileId: string
+        message: string
+    } | null>(null)
     const [isProfileDataLoaded, setIsProfileDataLoaded] = useState(false)
     const [isProfileContentLoaded, setIsProfileContentLoaded] = useState(false)
     const [activeTab, setActiveTab] = useState<TabType>('watching')
@@ -169,7 +183,7 @@ const ProfilePage: React.FC = () => {
                             { ttl: 2 * 60 * 1000, staleWhileRevalidate: true }
                         ),
                         getCachedOrFetch(
-                            'profile-lists',
+                            'profile-lists-v2',
                             `${targetUserId}:${isOwn ? 'own' : 'public'}`,
                             async () => {
                                 let listsQuery = supabase
@@ -187,16 +201,28 @@ const ProfilePage: React.FC = () => {
 
                                 const { data: listItems, error: listItemsError } = await supabase
                                     .from('list_items')
-                                    .select('list_id, watched_at, poster_path')
+                                    .select('list_id, media_type, tmdb_id, watched_at, poster_path')
                                     .in('list_id', rawLists.map(list => list.id))
                                 if (listItemsError) throw listItemsError
 
+                                const { data: watchedItems, error: watchedItemsError } = await supabase
+                                    .from('watchlist')
+                                    .select('media_type, tmdb_id')
+                                    .eq('user_id', targetUserId)
+                                    .in('status', ['completed', 'caught_up'])
+                                if (watchedItemsError) throw watchedItemsError
+
+                                const watchedKeys = new Set(
+                                    (watchedItems ?? []).map(item => `${item.media_type}:${item.tmdb_id}`)
+                                )
                                 const counts: Record<string, { item_count: number; watched_count: number }> = {}
                                 const posterMap: Record<string, string | null> = {}
                                 for (const item of listItems || []) {
                                     counts[item.list_id] ??= { item_count: 0, watched_count: 0 }
                                     counts[item.list_id].item_count++
-                                    if (item.watched_at) counts[item.list_id].watched_count++
+                                    if (item.watched_at || watchedKeys.has(`${item.media_type}:${item.tmdb_id}`)) {
+                                        counts[item.list_id].watched_count++
+                                    }
                                     if (!posterMap[item.list_id] && item.poster_path) {
                                         posterMap[item.list_id] = item.poster_path
                                     }
@@ -259,6 +285,38 @@ const ProfilePage: React.FC = () => {
     }
 
     const isOwnProfile = currentUser?.id === profile?.id
+
+    useEffect(() => {
+        let active = true
+        if (!isOwnProfile || !profile?.id) return
+        const profileId = profile.id
+
+        void getRewatchEvents()
+            .then(events => {
+                if (active) setRewatchHistoryState({ profileId, events })
+            })
+            .catch((error: unknown) => {
+                console.error('Failed to load profile rewatch history:', error)
+                if (active) {
+                    setRewatchHistoryErrorState({
+                        profileId,
+                        message: 'Rewatch entries could not be loaded.'
+                    })
+                }
+            })
+
+        return () => { active = false }
+    }, [isOwnProfile, profile?.id])
+
+    const rewatchEvents = useMemo(
+        () => rewatchHistoryState && rewatchHistoryState.profileId === profile?.id
+            ? rewatchHistoryState.events
+            : [],
+        [rewatchHistoryState, profile?.id]
+    )
+    const rewatchHistoryError = rewatchHistoryErrorState && rewatchHistoryErrorState.profileId === profile?.id
+        ? rewatchHistoryErrorState.message
+        : null
 
     // Keep the own profile's lists in sync with the library store so status
     // changes (e.g. marking a show fully watched) reflect immediately without
@@ -346,6 +404,33 @@ const ProfilePage: React.FC = () => {
     const finishedItems = useMemo(() => watchlistItems.filter(item =>
         item.status === 'completed' || item.status === 'caught_up'
     ), [watchlistItems])
+
+    const finishedEntries = useMemo(() => {
+        const entries: FinishedProfileEntry[] = []
+        const rewatchEventsByCatalogId = new Map<string, RewatchEvent[]>()
+        if (isOwnProfile) {
+            for (const event of rewatchEvents) {
+                if (event.event_type !== 'movie' && event.event_type !== 'tv_show') continue
+                const events = rewatchEventsByCatalogId.get(event.media_catalog_id) ?? []
+                events.push(event)
+                rewatchEventsByCatalogId.set(event.media_catalog_id, events)
+            }
+        }
+
+        for (const item of finishedItems) {
+            entries.push({ key: `finished-${item.id}`, item })
+            if (!isOwnProfile || !item.media_catalog_id) continue
+
+            const displayEventType = item.media_type === 'movie' ? 'movie' : 'tv_show'
+            for (const event of rewatchEventsByCatalogId.get(item.media_catalog_id) ?? []) {
+                if (event.event_type === displayEventType) {
+                    entries.push({ key: `rewatch-${event.id}`, item })
+                }
+            }
+        }
+
+        return entries
+    }, [finishedItems, isOwnProfile, rewatchEvents])
 
     const droppedItems = useMemo(() => watchlistItems.filter(item =>
         item.status === 'dropped'
@@ -589,6 +674,9 @@ const ProfilePage: React.FC = () => {
                     {/* Finished Tab */}
                     {activeTab === 'finished' && (
                         <div className="profile-watchlist-section">
+                            {rewatchHistoryError && isOwnProfile && (
+                                <p className="profile-history-error" role="alert">{rewatchHistoryError}</p>
+                            )}
                             {finishedItems.length > 0 ? (
                                 <div className="profile-watchlist-category">
                                     <VirtuosoGrid
@@ -596,14 +684,14 @@ const ProfilePage: React.FC = () => {
                                             top: isMobile ? 200 : 400,
                                             bottom: isMobile ? 120 : 240,
                                         }}
-                                        computeItemKey={(index) => finishedItems[index]?.id ?? index}
+                                        computeItemKey={(index) => finishedEntries[index]?.key ?? index}
                                         style={{ width: '100%' }}
                                         useWindowScroll={true}
-                                        data={finishedItems}
+                                        data={finishedEntries}
                                         overscan={isMobile ? 10 : 20}
                                         listClassName="discover-grid"
                                         itemContent={(index) => {
-                                            const item = finishedItems[index]
+                                            const item = finishedEntries[index].item
                                             const tmdbItem: TMDBResult = {
                                                 id: item.tmdb_id as number,
                                                 title: item.title,
@@ -677,21 +765,40 @@ const ProfilePage: React.FC = () => {
                                         <Link
                                             key={list.id}
                                             to={`/ListsDetail/${list.id}`}
-                                            className="lists-page__card"
+                                            className="profile-list-card"
                                         >
-                                            <div className="media-card__poster list">
+                                            <div className="profile-list-card__poster">
                                                 {list.poster ? (
                                                     <img src={imageUrl(list.poster, 'w342') ?? undefined} alt={list.title} />
                                                 ) : (
-                                                    <div className="lists-page__card-placeholder">
-                                                    </div>
+                                                    <div className="profile-list-card__poster-placeholder" aria-hidden="true" />
                                                 )}
                                             </div>
-                                            <div className="lists-page__card-content">
-                                                <h3>{list.title}</h3>
-                                                {list.description && <p>{list.description}</p>}
-                                                <div className="lists-page__card-meta">
-                                                    <span>{list.item_count} items</span>
+                                            <div className="profile-list-card__content">
+                                                <div className="profile-list-card__heading">
+                                                    <span className="profile-list-card__visibility">
+                                                        {list.is_public ? 'Public list' : 'Private list'}
+                                                    </span>
+                                                    <h3>{list.title}</h3>
+                                                </div>
+                                                <p className="profile-list-card__description">
+                                                    {list.description || 'A personal collection of movies and shows.'}
+                                                </p>
+                                                <div className="profile-list-card__stats">
+                                                    <span><strong>{list.item_count}</strong> {list.item_count === 1 ? 'title' : 'titles'}</span>
+                                                    <span><strong>{list.watched_count}</strong> watched</span>
+                                                </div>
+                                                <div
+                                                    className="profile-list-card__progress"
+                                                    role="progressbar"
+                                                    aria-label={`${list.watched_count} of ${list.item_count} list items watched`}
+                                                    aria-valuemin={0}
+                                                    aria-valuemax={list.item_count}
+                                                    aria-valuenow={list.watched_count}
+                                                >
+                                                    <span style={{
+                                                        width: `${list.item_count ? Math.min(100, (list.watched_count / list.item_count) * 100) : 0}%`
+                                                    }} />
                                                 </div>
                                             </div>
                                         </Link>

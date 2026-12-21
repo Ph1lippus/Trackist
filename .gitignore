@@ -39,6 +39,9 @@ android/app/google-services.json
 # Supabase deployment-specific files
 supabase/migrations/*
 !supabase/migrations/20261221113000_media_normalization.sql
+!supabase/migrations/20261221123000_rewatch_events.sql
+!supabase/migrations/20261221225752_rewatch_events_controls.sql
+!supabase/migrations/20261221230222_require_episode_before_tv_rewatch.sql
 supabase/config.toml
 supabase_backup.sql
 

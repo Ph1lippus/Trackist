@@ -10,7 +10,8 @@ Track your movies and TV shows — all in one place. A modern, privacy-focused w
 - **Search** — Discover movies and TV shows by title, plus browse cast and crew details.
 - **Watchlists** — Personal lists with public/private sharing. Mark shows/movies as planning, watching, completed, or caught up.
 - **Episode Tracking** — For TV shows, mark individual episodes as watched, unwatch them, and see your progress at a glance.
-- **Statistics** — Visual insights into your watch history, including runtime totals, status breakdowns, and genre trends.
+- **Rewatch History** — Confirm and log movie rewatches, TV episode replays, and completed TV rewatches without overwriting existing episode progress. Remove individual mistaken entries from Statistics.
+- **Statistics** — Expanded insights into your watch history, including rewatch activity, runtime totals, status breakdowns, and completion rates.
 - **Responsive Design** — Dedicated mobile UI for on-the-go tracking, with a native-app-like experience.
 - **Native App** — Built with Capacitor for iOS and Android.
 - **Addon Integration** — Open episodes directly in Stremio or other media players via deep links.
@@ -412,6 +413,7 @@ The project uses the following main tables in Supabase:
 
 - **`watchlist`** — Main table storing movies and TV shows with status, progress, and metadata.
 - **`watchlist_episodes`** — Stores individual watched episodes for TV shows, enabling per-episode tracking.
+- **`rewatch_events`** — Individual movie rewatch, TV episode replay, and completed TV rewatch records. Users can remove their own mistaken entries through a secure RPC.
 - **`profiles`** — User profile data (avatar, bio, preferences).
 - **`push_subscriptions`** — Push notification endpoints for web and native push.
 - **`notification_check_runs`** — Throttle tracking for notification cron runs.
@@ -429,6 +431,7 @@ The full schema is in [`sql.sql`](sql.sql).
 - **State Management**: Zustand (lightweight, no boilerplate) with selective state slicing for performance.
 - **Caching**: TMDB API responses are cached client-side with a 6-hour TTL to minimize API calls.
 - **Episode Tracking**: `current_episode` represents the episode number of the last watched episode in the current season (not a simple count), ensuring correct "next episode" calculations even with out-of-order viewing. The "Progress Fix" tool (`recalculateProgress`) reconciles discrepancies.
+- **Rewatch History**: Replays are stored as separate timestamped events; existing TV episode progress is not reset when a replay is logged.
 - **Mobile-First Card UI**: A dedicated mobile grid component provides an optimized touch experience with animated episode marking.
 - **Notifications**: Separate cron jobs handle episode/season notifications, movie release sync, and watch provider updates. Movie notifications distinguish between theatrical and digital releases with clear labels and provider info.
 - **Security**: Row Level Security (RLS) policies on all tables, MFA support, session management, and IP blocking.

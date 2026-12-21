@@ -23,7 +23,8 @@ import CastList from '../components/CastList'
 import { useDetailSidebar } from '../hooks/useDetailSidebar'
 import { useIsActiveDetail } from '../hooks/useActiveDetail'
 import useDetailModalStore, { detailEntryKey } from '../stores/detailModalStore'
-import { AlignLeft, Bookmark, Clapperboard, Eye, EyeOff, Users, X } from 'lucide-react'
+import { AlignLeft, Bookmark, Clapperboard, Eye, EyeOff, RotateCcw, Users, X } from 'lucide-react'
+import { getMovieRewatchCount, logMovieRewatch } from '../services/rewatchService'
 
 interface MovieDetailProps {
     itemId?: number
@@ -51,6 +52,10 @@ const MovieDetail: React.FC<MovieDetailProps> = ({ itemId: propId, onLoaded }) =
     const [showCast, setShowCast] = useState(false)
     const [showDescription, setShowDescription] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [rewatchCountState, setRewatchCountState] = useState<{ mediaCatalogId: string; count: number } | null>(null)
+    const [rewatchLoading, setRewatchLoading] = useState(false)
+    const [rewatchError, setRewatchError] = useState<string | null>(null)
+    const [rewatchConfirmationOpen, setRewatchConfirmationOpen] = useState(false)
     const [confirmModal, setConfirmModal] = useState<{ isOpen: boolean } | null>(null)
     const [markWatchedModal, setMarkWatchedModal] = useState<{ isOpen: boolean; markAsWatched: boolean } | null>(null)
     const [modalLoading, setModalLoading] = useState(false)
@@ -60,6 +65,10 @@ const MovieDetail: React.FC<MovieDetailProps> = ({ itemId: propId, onLoaded }) =
     const isInWatchlist = !!watchlistItem
     const watchlistId = watchlistItem?.id ?? null
     const watchlistStatus = watchlistItem?.status ?? null
+    const mediaCatalogId = watchlistItem?.media_catalog_id
+    const rewatchCount = rewatchCountState && mediaCatalogId === rewatchCountState.mediaCatalogId
+        ? rewatchCountState.count
+        : 0
 
     const fetchActiveRef = useRef(true)
 
@@ -114,6 +123,49 @@ const MovieDetail: React.FC<MovieDetailProps> = ({ itemId: propId, onLoaded }) =
             fetchActiveRef.current = false
         }
     }, [fetchDetails])
+
+    useEffect(() => {
+        let active = true
+        if (!mediaCatalogId) {
+            return
+        }
+
+        void getMovieRewatchCount(mediaCatalogId)
+            .then(count => {
+                if (active) {
+                    setRewatchCountState({ mediaCatalogId, count })
+                    setRewatchError(null)
+                }
+            })
+            .catch((err: unknown) => {
+                console.error('Failed to load movie rewatch count:', err)
+                if (active) setRewatchError("Could not load this movie's rewatch count.")
+            })
+
+        return () => { active = false }
+    }, [mediaCatalogId])
+
+    const handleLogRewatch = async () => {
+        if (!watchlistId || !mediaCatalogId || rewatchLoading) return false
+
+        setRewatchLoading(true)
+        setRewatchError(null)
+        try {
+            await logMovieRewatch(watchlistId)
+            setRewatchCountState(current => ({
+                mediaCatalogId,
+                count: current?.mediaCatalogId === mediaCatalogId ? current.count + 1 : 1
+            }))
+            setRewatchConfirmationOpen(false)
+            return true
+        } catch (err) {
+            console.error('Failed to log movie rewatch:', err)
+            setRewatchError('Could not save this rewatch. Please try again.')
+            return false
+        } finally {
+            setRewatchLoading(false)
+        }
+    }
 
     // Signal the overlay that the page content is ready so its reveal curtain
     // can lift. In modal mode this fires once data is loaded. In routed mode
@@ -409,6 +461,21 @@ const MovieDetail: React.FC<MovieDetailProps> = ({ itemId: propId, onLoaded }) =
                                     >
                                         {(watchlistStatus === 'completed' || watchlistStatus === 'caught_up') ? <EyeOff size={18} /> : <Eye size={18} />}
                                     </button>
+                                    {watchlistStatus === 'completed' && mediaCatalogId && (
+                                        <button
+                                            className="detail-page__icon-btn detail-page__rewatch-btn"
+                                            onClick={() => {
+                                                setRewatchError(null)
+                                                setRewatchConfirmationOpen(true)
+                                            }}
+                                            disabled={rewatchLoading || !mediaCatalogId}
+                                            title={`Log a movie rewatch (${rewatchCount} logged)`}
+                                            aria-label={`Log a movie rewatch. ${rewatchCount} rewatches logged.`}
+                                        >
+                                            <RotateCcw size={18} />
+                                            <span className="detail-page__rewatch-count">{rewatchCount}</span>
+                                        </button>
+                                    )}
                                 </>
                             )}
                             {trailerKey && (
@@ -489,6 +556,7 @@ const MovieDetail: React.FC<MovieDetailProps> = ({ itemId: propId, onLoaded }) =
                                 </button>
                             )}
                         </div>
+                        {rewatchError && <p className="detail-page__rewatch-error" role="alert">{rewatchError}</p>}
 
                         {/* Mobile fixed action container: portaled to <body> so no transformed overlay ancestor can trap position:fixed */}
                         {isActiveDetail && createPortal(
@@ -609,6 +677,18 @@ const MovieDetail: React.FC<MovieDetailProps> = ({ itemId: propId, onLoaded }) =
                                     >
                                         {(watchlistStatus === 'completed' || watchlistStatus === 'caught_up') ? <EyeOff size={18} /> : <Eye size={18} />}
                                     </button>
+                                    {watchlistStatus === 'completed' && mediaCatalogId && (
+                                        <button
+                                            className="detail-page__icon-btn detail-page__rewatch-btn"
+                                            onClick={() => void handleLogRewatch()}
+                                            disabled={rewatchLoading || !mediaCatalogId}
+                                            title={`Log a movie rewatch (${rewatchCount} logged)`}
+                                            aria-label={`Log a movie rewatch. ${rewatchCount} rewatches logged.`}
+                                        >
+                                            <RotateCcw size={18} />
+                                            <span className="detail-page__rewatch-count">{rewatchCount}</span>
+                                        </button>
+                                    )}
                                     <button 
                                         className="detail-page__icon-btn"
                                         onClick={() => setConfirmModal({ isOpen: true })}
@@ -696,6 +776,21 @@ const MovieDetail: React.FC<MovieDetailProps> = ({ itemId: propId, onLoaded }) =
                     cancelText="Cancel"
                     confirmColor="primary"
                     confirmLoading={modalLoading}
+                />
+            )}
+            {rewatchConfirmationOpen && (
+                <ConfirmModal
+                    isOpen={rewatchConfirmationOpen}
+                    title="Log Movie Rewatch"
+                    message={rewatchError
+                        ? `The rewatch was not saved: ${rewatchError}`
+                        : `Record one rewatch of ${movieTitle || 'this movie'}? You can remove this individual entry later from Statistics.`}
+                    onConfirm={() => { void handleLogRewatch() }}
+                    onCancel={() => setRewatchConfirmationOpen(false)}
+                    confirmText="Log Rewatch"
+                    cancelText="Cancel"
+                    confirmColor="primary"
+                    confirmLoading={rewatchLoading}
                 />
             )}
         </div>

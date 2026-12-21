@@ -21,7 +21,13 @@ import { useShowStremioButton } from '../hooks/useShowStremioButton'
 import { useShowTmdbButton } from '../hooks/useShowTmdbButton'
 import { useMobile } from '../contexts/useMobile'
 import { useAuthStore } from '../stores/useAuthStore'
-import { AlignLeft, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Ellipsis, Eye, EyeOff, Users, X } from 'lucide-react'
+import { AlignLeft, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Ellipsis, Eye, EyeOff, RotateCcw, Users, X } from 'lucide-react'
+import {
+    getEpisodeRewatchCounts,
+    getTVRewatchCount,
+    logEpisodeRewatch,
+    logTVRewatchCompletion
+} from '../services/rewatchService'
 import stremioIcon from '../assets/stremio-logo-icon-only-fullcolor.svg'
 import tmdbLogo from '../assets/CompactTMDB.svg'
 import ShareButton from '../components/media/ShareButton'
@@ -116,6 +122,16 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
     const [showCast, setShowCast] = useState(false)
     const [showDescription, setShowDescription] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [rewatchCountState, setRewatchCountState] = useState<{
+        mediaCatalogId: string
+        counts: Record<string, number>
+        tvShowCount: number
+    } | null>(null)
+    const [rewatchLoadingKey, setRewatchLoadingKey] = useState<string | null>(null)
+    const [rewatchError, setRewatchError] = useState<string | null>(null)
+    const [rewatchConfirmation, setRewatchConfirmation] = useState<LocalEpisode | null>(null)
+    const [tvRewatchConfirmationOpen, setTvRewatchConfirmationOpen] = useState(false)
+    const [tvRewatchLoading, setTvRewatchLoading] = useState(false)
 
     const [modalLoading, setModalLoading] = useState(false)
     const [backdropPainted, setBackdropPainted] = useState(false)
@@ -136,6 +152,14 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
     const isInWatchlist = !!watchlistItem
     const watchlistId = watchlistItem?.id ?? null
     const watchlistStatus = watchlistItem?.status ?? null
+    const mediaCatalogId = watchlistItem?.media_catalog_id
+    const rewatchCounts = rewatchCountState && mediaCatalogId === rewatchCountState.mediaCatalogId
+        ? rewatchCountState.counts
+        : {}
+    const tvShowRewatchCount = rewatchCountState && mediaCatalogId === rewatchCountState.mediaCatalogId
+        ? rewatchCountState.tvShowCount
+        : 0
+    const episodeRewatchTotal = Object.values(rewatchCounts).reduce((total, count) => total + count, 0)
     const hasStarted = (watchlistItem?.watched_episodes_count ?? 0) > 0
     const hasUserSelectedSeason = useRef(false)
     const [scrollTarget, setScrollTarget] = useState<string | null>(null)
@@ -144,6 +168,79 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
     const seasonDropdownRef = useRef<HTMLDivElement>(null)
     const [seasonDropdownOpen, setSeasonDropdownOpen] = useState(false)
     const fetchActiveRef = useRef(true)
+
+    useEffect(() => {
+        let active = true
+        if (!mediaCatalogId) return
+
+        void Promise.all([
+            getEpisodeRewatchCounts(mediaCatalogId),
+            getTVRewatchCount(mediaCatalogId)
+        ])
+            .then(([counts, tvShowCount]) => {
+                if (active) {
+                    setRewatchCountState({ mediaCatalogId, counts, tvShowCount })
+                    setRewatchError(null)
+                }
+            })
+            .catch((err: unknown) => {
+                console.error('Failed to load TV episode rewatch counts:', err)
+                if (active) setRewatchError('Could not load episode rewatch history.')
+            })
+
+        return () => { active = false }
+    }, [mediaCatalogId])
+
+    const handleLogEpisodeRewatch = async (episode: LocalEpisode) => {
+        if (!watchlistId || !mediaCatalogId || !isEpisodeReleased(episode)) return false
+
+        const key = `${episode.season_number}-${episode.episode_number}`
+        setRewatchLoadingKey(key)
+        setRewatchError(null)
+        try {
+            await logEpisodeRewatch(watchlistId, episode.season_number, episode.episode_number)
+            setRewatchCountState(current => {
+                const counts = current?.mediaCatalogId === mediaCatalogId ? current.counts : {}
+                return {
+                    mediaCatalogId,
+                    counts: { ...counts, [key]: (counts[key] ?? 0) + 1 },
+                    tvShowCount: current?.mediaCatalogId === mediaCatalogId ? current.tvShowCount : 0
+                }
+            })
+            setRewatchConfirmation(null)
+            return true
+        } catch (err) {
+            console.error('Failed to log TV episode rewatch:', err)
+            setRewatchError('Could not save this episode rewatch. Please try again.')
+            return false
+        } finally {
+            setRewatchLoadingKey(null)
+        }
+    }
+
+    const handleLogTVRewatchCompletion = async () => {
+        if (!watchlistId || !mediaCatalogId || tvRewatchLoading) return
+
+        setTvRewatchLoading(true)
+        setRewatchError(null)
+        try {
+            await logTVRewatchCompletion(watchlistId)
+            setRewatchCountState(current => ({
+                mediaCatalogId,
+                counts: current?.mediaCatalogId === mediaCatalogId ? current.counts : {},
+                tvShowCount: current?.mediaCatalogId === mediaCatalogId ? current.tvShowCount + 1 : 1
+            }))
+            setTvRewatchConfirmationOpen(false)
+            void invalidateUserCache().catch(error => {
+                console.error('Failed to invalidate profile cache after TV rewatch:', error)
+            })
+        } catch (err) {
+            console.error('Failed to log full TV rewatch:', err)
+            setRewatchError('Could not save this TV rewatch. Please try again.')
+        } finally {
+            setTvRewatchLoading(false)
+        }
+    }
 
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
@@ -1347,6 +1444,20 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                     <span className="detail-page__status-value">{formatStatus(watchlistStatus || "").label}</span>
                                 </div>
                             )}
+                            {isInWatchlist && mediaCatalogId && episodeRewatchTotal > 0 && (watchlistStatus === 'completed' || watchlistStatus === 'caught_up') && (
+                                <button
+                                    className="detail-page__finish-rewatch-btn"
+                                    onClick={() => {
+                                        setRewatchError(null)
+                                        setTvRewatchConfirmationOpen(true)
+                                    }}
+                                    disabled={tvRewatchLoading}
+                                >
+                                    <RotateCcw size={14} />
+                                    Finish TV Rewatch
+                                    <span>{tvShowRewatchCount}</span>
+                                </button>
+                            )}
                             
                             {!isMobile ? (
                             <div className="detail-page__actions">
@@ -1675,6 +1786,7 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                     </div>
                                 )}
                                 
+                                {rewatchError && <p className="detail-page__rewatch-error" role="alert">{rewatchError}</p>}
                                 <div className="detail-page__episode-list" ref={episodeListRef}>
                                     {filteredEpisodes.map((ep) => (
                                         <div 
@@ -1722,6 +1834,22 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                                         </div>
                                                     </div>
                                             </div>
+                                            {watchlistId && mediaCatalogId && isEpisodeReleased(ep) && (ep.watched || (rewatchCounts[`${ep.season_number}-${ep.episode_number}`] ?? 0) > 0) && (
+                                                <button
+                                                    className="detail-page__episode-rewatch-btn"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation()
+                                                        setRewatchError(null)
+                                                        setRewatchConfirmation(ep)
+                                                    }}
+                                                    disabled={rewatchLoadingKey === `${ep.season_number}-${ep.episode_number}`}
+                                                    title={`Log another watch (${rewatchCounts[`${ep.season_number}-${ep.episode_number}`] ?? 0} rewatches)`}
+                                                    aria-label={`Log another watch of ${ep.title || `season ${ep.season_number}, episode ${ep.episode_number}`}`}
+                                                >
+                                                    <RotateCcw size={14} />
+                                                    <span>{rewatchCounts[`${ep.season_number}-${ep.episode_number}`] ?? 0}</span>
+                                                </button>
+                                            )}
                                             <button 
                                                 className="detail-page__episode-ellipsis-btn"
                                                 onClick={(e) => {
@@ -1801,6 +1929,7 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                     </div>
                                 )}
                                 
+                                {rewatchError && <p className="detail-page__rewatch-error" role="alert">{rewatchError}</p>}
                                 <div className="detail-page__episode-list" ref={episodeListRef}>
                                     {filteredEpisodes.map((ep) => (
                                         <div 
@@ -1846,6 +1975,22 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                                         </div>
                                                     </div>
                                                 </div>
+                                                {watchlistId && mediaCatalogId && isEpisodeReleased(ep) && (ep.watched || (rewatchCounts[`${ep.season_number}-${ep.episode_number}`] ?? 0) > 0) && (
+                                                    <button
+                                                        className="detail-page__episode-rewatch-btn"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation()
+                                                            setRewatchError(null)
+                                                            setRewatchConfirmation(ep)
+                                                        }}
+                                                        disabled={rewatchLoadingKey === `${ep.season_number}-${ep.episode_number}`}
+                                                        title={`Log another watch (${rewatchCounts[`${ep.season_number}-${ep.episode_number}`] ?? 0} rewatches)`}
+                                                        aria-label={`Log another watch of ${ep.title || `season ${ep.season_number}, episode ${ep.episode_number}`}`}
+                                                    >
+                                                        <RotateCcw size={16} />
+                                                        <span>{rewatchCounts[`${ep.season_number}-${ep.episode_number}`] ?? 0}</span>
+                                                    </button>
+                                                )}
                                                 <button 
                                                     className="detail-page__episode-ellipsis-btn"
                                                     onClick={(e) => {
@@ -1865,6 +2010,36 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                 </div>
             </div>
 
+            {rewatchConfirmation && (
+                <ConfirmModal
+                    isOpen={true}
+                    title="Log Episode Rewatch"
+                    message={rewatchError
+                        ? `The episode replay was not saved: ${rewatchError}`
+                        : `Record another watch of S${rewatchConfirmation.season_number}E${rewatchConfirmation.episode_number}${rewatchConfirmation.title ? `, ${rewatchConfirmation.title}` : ''}? You can remove this individual entry later from Statistics.`}
+                    onConfirm={() => { void handleLogEpisodeRewatch(rewatchConfirmation) }}
+                    onCancel={() => setRewatchConfirmation(null)}
+                    confirmText="Log Rewatch"
+                    cancelText="Cancel"
+                    confirmColor="primary"
+                    confirmLoading={rewatchLoadingKey !== null}
+                />
+            )}
+            {tvRewatchConfirmationOpen && (
+                <ConfirmModal
+                    isOpen={tvRewatchConfirmationOpen}
+                    title="Finish TV Rewatch"
+                    message={rewatchError
+                        ? `The TV rewatch was not saved: ${rewatchError}`
+                        : `Confirm that you have finished rewatching ${details?.name || 'this show'}? This records one full-show rewatch and adds another card to your Finished profile list.`}
+                    onConfirm={() => { void handleLogTVRewatchCompletion() }}
+                    onCancel={() => setTvRewatchConfirmationOpen(false)}
+                    confirmText="Finish Rewatch"
+                    cancelText="Cancel"
+                    confirmColor="primary"
+                    confirmLoading={tvRewatchLoading}
+                />
+            )}
             {confirmModal && (
                 <ConfirmModal
                     isOpen={confirmModal.isOpen}
