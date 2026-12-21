@@ -1,19 +1,29 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { useAuth } from '../hooks/useAuth'
 import { useMediaCardIcons } from '../hooks/useMediaCardIcons'
 import { useListsLogic } from '../hooks/useListsLogic'
 import MediaCard from '../components/media/MediaCard'
 import { VirtuosoGrid } from 'react-virtuoso'
 import ConfirmModal from '../components/modals/ConfirmModal'
 import { useMobile } from '../contexts/useMobile'
+import { getListFeatureDetails, imageUrl } from '../services/tmdbService'
 
 const ListsDetail: React.FC = () => {
     usePageTitle('Track1st - Lists')
+    const { user } = useAuth()
     const { id } = useParams<{ id: string }>()
     const { showIcons } = useMediaCardIcons()
 
     const { isMobile } = useMobile()
+    const [featuredData, setFeaturedData] = useState<{
+        key: string
+        title: string
+        overview?: string
+        backdrop_path?: string | null
+        images?: { logos?: { file_path: string; language?: string | null }[] }
+    } | null>(null)
     const {
         selectedList,
         listItems,
@@ -40,6 +50,22 @@ const ListsDetail: React.FC = () => {
         navigate,
     } = useListsLogic()
 
+    const featuredItem = useMemo(
+        () => listItems.reduce<(typeof listItems)[number] | null>(
+            (best, item) => !best || (item.vote_average ?? 0) > (best.vote_average ?? 0) ? item : best,
+            null
+        ),
+        [listItems]
+    )
+    const featuredKey = featuredItem ? `${featuredItem.media_type}:${featuredItem.tmdb_id}` : null
+    const activeFeaturedData = featuredData?.key === featuredKey ? featuredData : null
+    const featuredBackdrop = activeFeaturedData?.backdrop_path ?? null
+    const featuredTitle = activeFeaturedData?.title ?? featuredItem?.title ?? ''
+    const featuredDescription = activeFeaturedData?.overview || featuredItem?.overview || ''
+    const logos = activeFeaturedData?.images?.logos
+    const featuredLogo = logos?.find(logo => logo.language === 'en')?.file_path ??
+        logos?.[0]?.file_path ?? null
+
     // Load list details when component mounts or id changes
     useEffect(() => {
         async function loadData() {
@@ -50,6 +76,28 @@ const ListsDetail: React.FC = () => {
         }
         loadData()
     }, [id, loadListDetails, fetchWatchlistIds])
+
+    useEffect(() => {
+        if (!featuredItem || !featuredKey) return
+
+        let cancelled = false
+
+        const fetchFeaturedBackdrop = async () => {
+            try {
+                const details = await getListFeatureDetails(featuredItem.media_type, featuredItem.tmdb_id)
+                if (!cancelled) {
+                    setFeaturedData({ key: featuredKey, ...details })
+                }
+            } catch (error) {
+                console.error('Failed to load featured list title:', error)
+            }
+        }
+        void fetchFeaturedBackdrop()
+
+        return () => {
+            cancelled = true
+        }
+    }, [featuredItem, featuredKey])
 
     if (listDetailsLoading || listItemsLoading) {
         return (
@@ -70,9 +118,23 @@ const ListsDetail: React.FC = () => {
 
     return (
         <>
-            <div className="lists-page--view">
-                <div className="lists-page__view-header">
-                    <div className="lists-page__view-header-content">
+            <div
+                className="lists-page--view"
+            >
+                {featuredBackdrop && (
+                    <div className="lists-page__backdrop" aria-hidden="true">
+                        <img
+                            src={imageUrl(featuredBackdrop, 'w1280') ?? undefined}
+                            alt=""
+                            decoding="async"
+                            fetchPriority="low"
+                        />
+                    </div>
+                )}
+                <header
+                    className={`lists-page__hero${listItems.length === 0 ? ' lists-page__hero--no-feature' : ''}`}
+                >
+                    <section className="lists-page__hero-list">
                         <h1>{selectedList.title}</h1>
                         <p className="lists-page__view-description">{selectedList.description || 'No description'}</p>
                         <div className="lists-page__view-meta">
@@ -80,14 +142,36 @@ const ListsDetail: React.FC = () => {
                             <span>•</span>
                             <span>{listItems.length} {listItems.length === 1 ? 'item' : 'items'}</span>
                         </div>
-                        <button
-                            className="lists-page__action-btn lists-page__action-btn--primary"
-                            onClick={() => navigate(`/ListsEditPage/${selectedList.id}`)}
-                        >
-                            Edit List
-                        </button>
-                    </div>
-                </div>
+                        {user?.id === selectedList.user_id && (
+                            <button
+                                className="lists-page__action-btn lists-page__action-btn--primary"
+                                aria-label="Edit list"
+                                title="Edit list"
+                                onClick={() => navigate(`/ListsEditPage/${selectedList.id}`)}
+                            >
+                                <i className="fa-solid fa-pen-to-square" aria-hidden="true" />
+                            </button>
+                        )}
+                    </section>
+
+                    {listItems.length > 0 && (
+                        <section className="lists-page__hero-featured">
+                            <span className="lists-page__featured-label">Standout pick</span>
+                            {featuredLogo ? (
+                                <img
+                                    className="lists-page__featured-logo"
+                                    src={imageUrl(featuredLogo, 'w500') ?? undefined}
+                                    alt={featuredTitle}
+                                />
+                            ) : (
+                                <h2>{featuredTitle || listItems[0]?.title}</h2>
+                            )}
+                            {featuredDescription && (
+                                <p className="lists-page__featured-description">{featuredDescription}</p>
+                            )}
+                        </section>
+                    )}
+                </header>
 
                 <div className="lists-page__view-content">
                     <div className="lists-page__items-header">
@@ -98,18 +182,22 @@ const ListsDetail: React.FC = () => {
                             >
                                 All ({filteredListItems.length})
                             </button>
-                            <button
-                                className={`lists-page__tab ${activeTab === 'movie' ? 'lists-page__tab--active' : ''}`}
-                                onClick={() => setActiveTab('movie')}
-                            >
-                                Movies ({listItems.filter(i => i.media_type === 'movie' && !watchedListItems.has(i.tmdb_id)).length})
-                            </button>
-                            <button
-                                className={`lists-page__tab ${activeTab === 'tv' ? 'lists-page__tab--active' : ''}`}
-                                onClick={() => setActiveTab('tv')}
-                            >
-                                TV Shows ({listItems.filter(i => i.media_type === 'tv' && !watchedListItems.has(i.tmdb_id)).length})
-                            </button>
+                            {listItems.some(item => item.media_type === 'movie') && (
+                                <button
+                                    className={`lists-page__tab ${activeTab === 'movie' ? 'lists-page__tab--active' : ''}`}
+                                    onClick={() => setActiveTab('movie')}
+                                >
+                                    Movies ({listItems.filter(i => i.media_type === 'movie' && !watchedListItems.has(i.tmdb_id)).length})
+                                </button>
+                            )}
+                            {listItems.some(item => item.media_type === 'tv') && (
+                                <button
+                                    className={`lists-page__tab ${activeTab === 'tv' ? 'lists-page__tab--active' : ''}`}
+                                    onClick={() => setActiveTab('tv')}
+                                >
+                                    TV Shows ({listItems.filter(i => i.media_type === 'tv' && !watchedListItems.has(i.tmdb_id)).length})
+                                </button>
+                            )}
                         </div>
                     </div>
 

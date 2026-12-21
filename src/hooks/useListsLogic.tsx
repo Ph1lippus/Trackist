@@ -36,7 +36,7 @@ export interface UseListsLogicResult {
     selectedGenre: number | null
     sortBy: string
     watchlistIds: Set<number>
-    listItemIds: Set<number>
+    listItemIds: Set<string>
     watchedListItems: Set<number>
     showWatchConfirmModal: boolean
     pendingWatchItem: TMDBResult | null
@@ -60,7 +60,7 @@ export interface UseListsLogicResult {
     setShowDeleteModal: (val: boolean) => void
     setSelectedList: (val: UserList | null) => void
     setListItems: (val: ListItem[]) => void
-    setListItemIds: (val: Set<number>) => void
+    setListItemIds: (val: Set<string>) => void
     setWatchedListItems: (val: Set<number>) => void
     setLoading: (val: boolean) => void
     initNewList: () => void
@@ -132,7 +132,7 @@ export const useListsLogic = (): UseListsLogicResult => {
 
     // Watchlist state
     const [watchlistIds, setWatchlistIds] = useState<Set<number>>(new Set())
-    const [listItemIds, setListItemIds] = useState<Set<number>>(new Set())
+    const [listItemIds, setListItemIds] = useState<Set<string>>(new Set())
     const [watchedListItems, setWatchedListItems] = useState<Set<number>>(new Set())
 
     // Modal state
@@ -153,41 +153,47 @@ export const useListsLogic = (): UseListsLogicResult => {
     const fetchLists = useCallback(async () => {
         const { data: { user } } = await supabase.auth.getUser()
 
-        if (!user) {
-            setLoading(false)
-            return
-        }
-
         // Try cache first
-        const cachedLists = await cacheService.get<UserList[]>('lists', user.id)
-        const cachedPublicLists = await cacheService.get<UserList[]>('public-lists', user.id)
-        
-        if (cachedLists) {
-            setLists(cachedLists)
-            setLoading(false)
-        }
-        if (cachedPublicLists) {
-            setPublicLists(cachedPublicLists)
-            setLoading(false)
+        if (user) {
+            const cachedLists = await cacheService.get<UserList[]>('lists', user.id)
+            const cachedPublicLists = await cacheService.get<UserList[]>('public-lists', user.id)
+
+            if (cachedLists) {
+                setLists(cachedLists)
+                setLoading(false)
+            }
+            if (cachedPublicLists) {
+                setPublicLists(cachedPublicLists)
+                setLoading(false)
+            }
+        } else {
+            setLists([])
         }
 
-        // 1. Fetch lists (both user's own and public)
-        const [userResult, publicResult] = await Promise.all([
-            supabase
+        // Public lists remain browsable without an account; private lists are
+        // filtered by the database's row-level security policy.
+        const userListsQuery = user
+            ? supabase
                 .from('lists')
                 .select('*')
                 .eq('user_id', user.id)
-                .order('updated_at', { ascending: false }),
+                .order('updated_at', { ascending: false })
+            : Promise.resolve({ data: [] as UserList[], error: null })
+
+        const [userResult, publicResult] = await Promise.all([
+            userListsQuery,
             supabase
                 .from('lists')
                 .select('*')
                 .eq('is_public', true)
-                .neq('user_id', user.id)
-                .order('updated_at', { ascending: false })
+                .order('updated_at', { ascending: false }),
         ])
 
+        if (userResult.error) console.error('Failed to fetch your lists:', userResult.error)
+        if (publicResult.error) console.error('Failed to fetch public lists:', publicResult.error)
+
         const userLists = userResult.data || []
-        const publicListsData = publicResult.data || []
+        const publicListsData = (publicResult.data || []).filter(list => !user || list.user_id !== user.id)
 
         // 2. Combine all list IDs
         const allListIds = [...userLists.map(l => l.id), ...publicListsData.map(l => l.id)]
@@ -226,9 +232,11 @@ export const useListsLogic = (): UseListsLogicResult => {
         setPublicLists(publicListsWithPoster)
         setLoading(false)
         
-        // Cache results
-        await cacheService.set('lists', user.id, userListsWithPoster, 5 * 60 * 1000)
-        await cacheService.set('public-lists', user.id, publicListsWithPoster, 5 * 60 * 1000)
+        // User-scoped cache keys avoid showing another account's private lists.
+        if (user) {
+            await cacheService.set('lists', user.id, userListsWithPoster, 5 * 60 * 1000)
+            await cacheService.set('public-lists', user.id, publicListsWithPoster, 5 * 60 * 1000)
+        }
     }, [])
 
     const fetchListItems = useCallback(async (listId: string) => {
@@ -280,7 +288,7 @@ export const useListsLogic = (): UseListsLogicResult => {
             // Commit items only after watched status is known, preventing the
             // initial grid from being reordered when watched data arrives.
             setListItems(items)
-            setListItemIds(new Set(items.map(item => item.tmdb_id)))
+            setListItemIds(new Set(items.map(item => `${item.media_type}:${item.tmdb_id}`)))
         } catch (error) {
             console.error('Failed to load list items:', error)
         } finally {
@@ -306,15 +314,23 @@ export const useListsLogic = (): UseListsLogicResult => {
         setListDetailsLoading(true)
         setLoading(true)
         try {
-            // Try cache first
+            const { data: { session } } = await supabase.auth.getSession()
             const cachedList = await cacheService.get<UserList>('list-details', listId)
-            if (cachedList) {
+            const canUseCachedList = cachedList && (
+                cachedList.is_public || cachedList.user_id === session?.user.id
+            )
+            let loadedItemsFromCache = false
+
+            if (canUseCachedList) {
                 setSelectedList(cachedList)
                 setTitle(cachedList.title)
                 setDescription(cachedList.description || '')
                 setIsPublic(cachedList.is_public || false)
                 setIsNewList(false)
                 await fetchListItems(listId)
+                loadedItemsFromCache = true
+                setLoading(false)
+                setListDetailsLoading(false)
             }
 
             const { data, error } = await supabase
@@ -323,14 +339,21 @@ export const useListsLogic = (): UseListsLogicResult => {
                 .eq('id', listId)
                 .single()
 
-            if (!error && data) {
+            if (error) throw error
+
+            if (data) {
                 setSelectedList(data)
                 setTitle(data.title)
                 setDescription(data.description || '')
                 setIsPublic(data.is_public || false)
                 setIsNewList(false)
-                await cacheService.set('list-details', listId, data, 5 * 60 * 1000)
-                await fetchListItems(listId)
+                void cacheService.set('list-details', listId, data, 5 * 60 * 1000)
+                if (!loadedItemsFromCache) {
+                    await fetchListItems(listId)
+                }
+            } else if (!loadedItemsFromCache) {
+                setSelectedList(null)
+                setListItems([])
             }
         } catch (err) {
             console.error('Failed to load list:', err)
@@ -373,6 +396,7 @@ export const useListsLogic = (): UseListsLogicResult => {
         setTitle('')
         setDescription('')
         setIsPublic(false)
+        setActiveTab('all')
         setListItems([])
         setListItemIds(new Set())
         setWatchedListItems(new Set())
@@ -400,33 +424,37 @@ export const useListsLogic = (): UseListsLogicResult => {
                     page,
                     sort_by: sortBy,
                     with_genres: selectedGenre ? String(selectedGenre) : undefined,
-                    vote_count_gte: sortBy.includes('release_date')
-                        ? undefined
-                        : (browseMediaType === 'tv' ? 500 : 250),
+                    vote_count_gte: sortBy.includes('release_date') ? undefined : 250,
                 }
-
-                if (browseMediaType === 'movie') {
-                    data = await discoverMovies(params)
-                } else {
-                    const tvSortBy = sortBy.includes('release_date')
-                        ? sortBy.replace('release_date', 'first_air_date')
-                        : sortBy
-                    data = await discoverTV({
-                        ...params,
-                        sort_by: tvSortBy,
-                    })
+                const tvSortBy = sortBy.includes('release_date')
+                    ? sortBy.replace('release_date', 'first_air_date')
+                    : sortBy
+                const [movieData, tvData] = await Promise.all([
+                    discoverMovies(params),
+                    discoverTV({ ...params, sort_by: tvSortBy }),
+                ])
+                const moviePages = 'total_pages' in movieData && typeof movieData.total_pages === 'number'
+                    ? movieData.total_pages
+                    : 1
+                const tvPages = 'total_pages' in tvData && typeof tvData.total_pages === 'number'
+                    ? tvData.total_pages
+                    : 1
+                data = {
+                    results: [
+                        ...movieData.results.map(item => ({ ...item, media_type: 'movie' as const })),
+                        ...tvData.results.map(item => ({ ...item, media_type: 'tv' as const })),
+                    ].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0)),
+                    total_pages: Math.max(moviePages, tvPages),
                 }
-                totalPages = data.total_pages || 1
+                totalPages = data.total_pages ?? 1
             }
 
             const newResults: TMDBResult[] = (data.results || [])
                 .filter(r => {
                     if (committedQuery) {
-                        return true
+                        return r.media_type === 'movie' || r.media_type === 'tv'
                     }
-                    return r.media_type === browseMediaType ||
-                        (!r.media_type && browseMediaType === 'movie' && !r.first_air_date) ||
-                        (!r.media_type && browseMediaType === 'tv' && r.first_air_date)
+                    return r.media_type === 'movie' || r.media_type === 'tv'
                 })
                 .map(r => ({
                     ...r,
@@ -437,8 +465,8 @@ export const useListsLogic = (): UseListsLogicResult => {
                 setBrowseResults(newResults)
             } else {
                 setBrowseResults(prev => {
-                    const existingIds = new Set(prev.map(item => item.id))
-                    const uniqueNew = newResults.filter(item => !existingIds.has(item.id))
+                    const existingIds = new Set(prev.map(item => `${item.media_type}:${item.id}`))
+                    const uniqueNew = newResults.filter(item => !existingIds.has(`${item.media_type}:${item.id}`))
                     return [...prev, ...uniqueNew]
                 })
             }
@@ -454,17 +482,22 @@ export const useListsLogic = (): UseListsLogicResult => {
             setBrowseLoading(false)
             isFetchingRef.current = false
         }
-    }, [browseMediaType, sortBy, selectedGenre, committedQuery, isNewList, selectedList])
+    }, [sortBy, selectedGenre, committedQuery])
 
     // Handle save
     const handleSave = useCallback(async () => {
-        if (!title.trim() || saving) return
+        if (saving) return
+        if (!title.trim()) {
+            alert('Please enter a title for your list.')
+            return
+        }
 
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) return
 
         setSaving(true)
         try {
+            let listId = selectedList?.id
             if (isNewList) {
                 const { data, error } = await createList(user.id, title.trim(), description.trim() || undefined, isPublic)
                 if (error) {
@@ -472,9 +505,9 @@ export const useListsLogic = (): UseListsLogicResult => {
                     return
                 }
                 if (data) {
+                    listId = data.id
                     setIsNewList(false)
                     setSelectedList(data)
-                    navigate(`/ListsDetail/${data.id}`)
                 }
             } else if (selectedList) {
                 const { error } = await updateList(selectedList.id, {
@@ -487,38 +520,98 @@ export const useListsLogic = (): UseListsLogicResult => {
                     return
                 }
                 setSelectedList(prev => prev ? { ...prev, title: title.trim(), description: description.trim(), is_public: isPublic } : null)
-                // Navigate back to detail page after saving
-                navigate(`/ListsDetail/${selectedList.id}`)
             }
+
+            if (!listId) return
+
+            const draftItems = listItems.filter(item => item.id.startsWith('draft-'))
+            const failedDrafts: ListItem[] = []
+            const addedKeys = new Set<string>()
+            for (const item of draftItems) {
+                const { error } = await addToList(listId, {
+                    media_type: item.media_type,
+                    tmdb_id: item.tmdb_id,
+                    title: item.title,
+                    poster_path: item.poster_path,
+                    overview: item.overview,
+                    vote_average: item.vote_average,
+                })
+                if (error) {
+                    failedDrafts.push(item)
+                } else {
+                    addedKeys.add(`${item.media_type}:${item.tmdb_id}`)
+                }
+            }
+
+            if (failedDrafts.length > 0) {
+                setListItems(prev => [
+                    ...prev.filter(item => !draftItems.some(draft => draft.id === item.id)),
+                    ...failedDrafts,
+                ])
+                setListItemIds(prev => new Set([...prev, ...addedKeys]))
+                alert('Your list was saved, but some items could not be added. Please try saving again.')
+                return
+            }
+
+            if (draftItems.length > 0) {
+                cacheService.clearPattern('list_items')
+                await fetchListItems(listId)
+            }
+            navigate(`/ListsDetail/${listId}`)
         } catch (err) {
             console.error('Failed to save list:', err)
             alert('Failed to save list. Please try again.')
         } finally {
             setSaving(false)
         }
-    }, [title, description, isPublic, saving, isNewList, selectedList, navigate])
+    }, [title, description, isPublic, saving, isNewList, selectedList, listItems, navigate, fetchListItems])
 
     const handleAddToList = useCallback(async (item: TMDBResult) => {
-        if (!selectedList) return
+        if (item.media_type !== 'movie' && item.media_type !== 'tv') return
+        const itemKey = `${item.media_type}:${item.id}`
+        if (listItemIds.has(itemKey)) return
+
+        if (!selectedList) {
+            if (!isNewList) return
+            const draftItem: ListItem = {
+                id: `draft-${itemKey}`,
+                list_id: '',
+                media_type: item.media_type,
+                tmdb_id: item.id,
+                title: item.title || item.name || 'Untitled',
+                poster_path: item.poster_path || undefined,
+                overview: item.overview || undefined,
+                vote_average: item.vote_average,
+                added_at: new Date().toISOString(),
+            }
+            setListItems(prev => [...prev, draftItem])
+            setListItemIds(prev => new Set([...prev, itemKey]))
+            return
+        }
+
         const { error } = await addToList(selectedList.id, {
-            media_type: item.media_type as 'movie' | 'tv',
+            media_type: item.media_type,
             tmdb_id: item.id,
             title: item.title || item.name || 'Untitled',
             poster_path: item.poster_path || undefined,
             overview: item.overview || undefined,
             vote_average: item.vote_average || undefined
         })
-        if (!error) {
+        if (error) {
+            console.error('Failed to add item to list:', error)
+            alert('Could not add this title to the list. Please try again.')
+        } else {
             // Invalidate all caches to reflect the change globally
             cacheService.clearPattern('library')
             cacheService.clearPattern('watchlist')
             cacheService.clearPattern('list_watched')
             cacheService.clearPattern('list_items')
+            setListItemIds(prev => new Set([...prev, itemKey]))
             await fetchListItems(selectedList.id)
             // Refresh library store
             await libraryStore.initialize()
         }
-    }, [selectedList, libraryStore, fetchListItems])
+    }, [selectedList, isNewList, listItemIds, setListItems, setListItemIds, libraryStore, fetchListItems])
 
     const handleMarkWatched = useCallback(async (item: TMDBResult) => {
         const isWatched = watchedListItems.has(item.id)
@@ -762,7 +855,20 @@ export const useListsLogic = (): UseListsLogicResult => {
     }, [])
 
     const confirmDeleteItem = useCallback(async () => {
-        if (!pendingDeleteItem || !selectedList) return
+        if (!pendingDeleteItem) return
+
+        if (!selectedList || pendingDeleteItem.id.startsWith('draft-')) {
+            const itemKey = `${pendingDeleteItem.media_type}:${pendingDeleteItem.tmdb_id}`
+            setListItems(prev => prev.filter(item => item.id !== pendingDeleteItem.id))
+            setListItemIds(prev => {
+                const next = new Set(prev)
+                next.delete(itemKey)
+                return next
+            })
+            setShowDeleteModal(false)
+            setPendingDeleteItem(null)
+            return
+        }
 
         const { error } = await removeFromList(selectedList.id, pendingDeleteItem.tmdb_id)
         if (!error) {
@@ -787,46 +893,56 @@ export const useListsLogic = (): UseListsLogicResult => {
 
     // Reorder handlers
     const handleMoveUp = useCallback(async (item: ListItem) => {
-        const itemIndex = listItems.findIndex(listItem => listItem.id === item.id)
-        if (itemIndex <= 0 || reordering) return
+        if (!selectedList || reordering) return
+        const reorderableItems = listItems.filter(listItem => !watchedListItems.has(listItem.tmdb_id))
+        const itemIndex = reorderableItems.findIndex(listItem => listItem.id === item.id)
+        if (itemIndex <= 0) return
 
-        const prevItem = listItems[itemIndex - 1]
+        const prevItem = reorderableItems[itemIndex - 1]
         if (!prevItem) return
 
         setReordering(item.id)
         try {
-            await swapListItems(selectedList!.id, item.id, prevItem.id)
+            await swapListItems(selectedList.id, item.id, prevItem.id)
             // Invalidate cache
-            const cacheKey = `list_items:${selectedList!.id}`
+            const cacheKey = `list_items:${selectedList.id}`
             await cacheService.clearPattern(cacheKey)
-            await fetchListItems(selectedList!.id)
+            await fetchListItems(selectedList.id)
             // Refresh library store
             await libraryStore.initialize()
+        } catch (error) {
+            console.error('Failed to move list item up:', error)
+            alert('Could not reorder this item. Please try again.')
         } finally {
             setReordering(null)
         }
-    }, [selectedList, listItems, reordering, fetchListItems, libraryStore])
+    }, [selectedList, listItems, watchedListItems, reordering, fetchListItems, libraryStore])
 
     const handleMoveDown = useCallback(async (item: ListItem) => {
-        const itemIndex = listItems.findIndex(listItem => listItem.id === item.id)
-        if (itemIndex < 0 || itemIndex >= listItems.length - 1 || reordering) return
+        if (!selectedList || reordering) return
+        const reorderableItems = listItems.filter(listItem => !watchedListItems.has(listItem.tmdb_id))
+        const itemIndex = reorderableItems.findIndex(listItem => listItem.id === item.id)
+        if (itemIndex < 0 || itemIndex >= reorderableItems.length - 1) return
 
-        const nextItem = listItems[itemIndex + 1]
+        const nextItem = reorderableItems[itemIndex + 1]
         if (!nextItem) return
 
         setReordering(item.id)
         try {
-            await swapListItems(selectedList!.id, item.id, nextItem.id)
+            await swapListItems(selectedList.id, item.id, nextItem.id)
             // Invalidate cache
-            const cacheKey = `list_items:${selectedList!.id}`
+            const cacheKey = `list_items:${selectedList.id}`
             await cacheService.clearPattern(cacheKey)
-            await fetchListItems(selectedList!.id)
+            await fetchListItems(selectedList.id)
             // Refresh library store
             await libraryStore.initialize()
+        } catch (error) {
+            console.error('Failed to move list item down:', error)
+            alert('Could not reorder this item. Please try again.')
         } finally {
             setReordering(null)
         }
-    }, [selectedList, listItems, reordering, fetchListItems, libraryStore])
+    }, [selectedList, listItems, watchedListItems, reordering, fetchListItems, libraryStore])
 
     // Filter lists based on global search (public + user's own lists)
     const filteredLists = useMemo(() => {
@@ -864,7 +980,7 @@ export const useListsLogic = (): UseListsLogicResult => {
     // Filter browse results to exclude items already in the list
     const filteredBrowseResults = useMemo<TMDBResult[]>(() => {
         if (!browseResults.length) return []
-        return browseResults.filter((item: TMDBResult) => !listItemIds.has(item.id))
+        return browseResults.filter((item: TMDBResult) => !listItemIds.has(`${item.media_type}:${item.id}`))
     }, [browseResults, listItemIds])
 
     // Footer component for VirtuosoGrid

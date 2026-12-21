@@ -51,7 +51,6 @@ import EpisodeDetail from './pages/EpisodeDetail'
 import Lists from './pages/Lists'
 import ListsDetail from './pages/ListsDetail'
 import ListsEditPage from './pages/ListsEditPage'
-import ListsCreatePage from './pages/ListsCreatePage'
 import MobileTVShows from './pages/MobileTVShows'
 import MobileMovies from './pages/MobileMovies'
 import DetailLayout from './components/layout/DetailLayout'
@@ -573,9 +572,9 @@ const AppContent: React.FC = () => {
                         <Route path="/UpcomingNew" element={user ? <UpcomingNew /> : <Navigate to="/login" replace />} />
                     </Route>
                     <Route path="/person/:id" element={<PersonDetail />} />
-                    <Route path="/Lists" element={user ? <Lists /> : <Navigate to="/login" replace />} />
-                    <Route path="/ListsDetail/:id" element={user ? <ListsDetail /> : <Navigate to="/login" replace />} />
-                    <Route path="/Lists/new" element={user ? <ListsCreatePage /> : <Navigate to="/login" replace />} />
+                    <Route path="/Lists" element={<Lists />} />
+                    <Route path="/ListsDetail/:id" element={<ListsDetail />} />
+                    <Route path="/Lists/new" element={user ? <Navigate to="/ListsEditPage/new" replace /> : <Navigate to="/login" replace />} />
                     <Route path="/ListsEditPage/:id" element={user ? <ListsEditPage /> : <Navigate to="/login" replace />} />
                     <Route path="/Lists/:id" element={<LegacyListRedirect />} />
                     <Route path="/Admin" element={<Admin />} />

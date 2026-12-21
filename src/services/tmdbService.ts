@@ -1,4 +1,5 @@
 import type { TMDBResult, TVEpisodeGroupDetail, TVEpisodeGroupSummary } from '../types'
+import { getCachedOrFetch } from './cacheService'
 
 
 const IMAGE_BASE = 'https://image.tmdb.org/t/p'
@@ -310,6 +311,53 @@ export const getTVShowDetails = async (id: number): Promise<{
 }
 
 export const getTVDetails = getTVShowDetails
+
+export interface ListFeatureDetails {
+    title: string
+    overview?: string
+    backdrop_path?: string | null
+    images?: {
+        logos?: { file_path: string; language?: string | null }[]
+    }
+}
+
+export const getListFeatureDetails = (
+    mediaType: 'movie' | 'tv',
+    id: number
+): Promise<ListFeatureDetails> => getCachedOrFetch(
+    'list-feature-details',
+    `${mediaType}:${id}`,
+    async () => {
+        const path = mediaType === 'movie'
+            ? `/movie/${id}?append_to_response=images&include_image_language=en,null`
+            : `/tv/${id}?append_to_response=images&include_image_language=en,null`
+        const res = await tmdbProxy(path)
+        if (!res.ok) {
+            throw new Error(`TMDB API error: ${res.status} ${res.statusText}`)
+        }
+
+        const data = await res.json() as {
+            title?: string
+            name?: string
+            overview?: string
+            backdrop_path?: string | null
+            images?: { logos?: { file_path: string; language?: string | null }[] }
+        }
+        const title = mediaType === 'movie' ? data.title : data.name
+        if (!title) {
+            throw new Error(`TMDB returned no title for ${mediaType} ${id}`)
+        }
+
+        return {
+            title,
+            overview: data.overview,
+            backdrop_path: data.backdrop_path,
+            images: data.images,
+        }
+    },
+    { ttl: 24 * 60 * 60 * 1000, staleWhileRevalidate: true }
+)
+
 export const getTVSeasonCredits = async (tvId: number, seasonNumber: number): Promise<{ cast: { id: number; name: string; character?: string; profile_path?: string | null; order?: number }[] }> => {
     const res = await tmdbProxy(`/tv/${tvId}/season/${seasonNumber}/credits`)
     if (!res.ok) {

@@ -463,29 +463,42 @@ export const reorderListItem = async (listId: string, itemId: string, newPositio
 }
 
 export const swapListItems = async (listId: string, itemId1: string, itemId2: string) => {
-    // Get both items
-    const { data: items } = await supabase
+    const { data: items, error: fetchError } = await supabase
         .from('list_items')
         .select('id, position')
         .in('id', [itemId1, itemId2])
         .eq('list_id', listId)
-    
-    if (items && items.length === 2) {
-        const item1 = items.find(i => i.id === itemId1)
-        const item2 = items.find(i => i.id === itemId2)
-        
-        if (item1 && item2) {
-            // Swap positions
-            await supabase
-                .from('list_items')
-                .update({ position: item2.position })
-                .eq('id', itemId1)
-            
-            await supabase
-                .from('list_items')
-                .update({ position: item1.position })
-                .eq('id', itemId2)
+    if (fetchError) throw fetchError
+    if (!items || items.length !== 2) {
+        throw new Error('Could not find both list items to reorder.')
+    }
+
+    const item1 = items.find(item => item.id === itemId1)
+    const item2 = items.find(item => item.id === itemId2)
+    if (!item1 || !item2) throw new Error('Could not find both list items to reorder.')
+
+    const { error: firstError } = await supabase
+        .from('list_items')
+        .update({ position: item2.position })
+        .eq('id', itemId1)
+        .eq('list_id', listId)
+    if (firstError) throw firstError
+
+    const { error: secondError } = await supabase
+        .from('list_items')
+        .update({ position: item1.position })
+        .eq('id', itemId2)
+        .eq('list_id', listId)
+    if (secondError) {
+        const { error: rollbackError } = await supabase
+            .from('list_items')
+            .update({ position: item1.position })
+            .eq('id', itemId1)
+            .eq('list_id', listId)
+        if (rollbackError) {
+            console.error('Failed to restore list item position after a reorder error:', rollbackError)
         }
+        throw secondError
     }
 }
 

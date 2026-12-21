@@ -171,6 +171,8 @@ const Statistics: React.FC = () => {
             <div className="statistics-container">
                 <div className="stats-hero">
                     <div className="stats-hero__header">
+                        <p className="stats-hero__eyebrow">YOUR WATCHING JOURNEY</p>
+                        <h1 className="stats-hero__title">Your Statistics</h1>
                         <p className="stats-hero__subtitle">Everything about your watching journey</p>
                     </div>
                     <div className="stats-hero__grid">

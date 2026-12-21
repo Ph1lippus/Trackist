@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, memo } from 'react'
+import React, { useEffect, memo } from 'react'
 import { useParams } from 'react-router-dom'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useListsLogic } from '../hooks/useListsLogic'
@@ -7,6 +7,7 @@ import { VirtuosoGrid } from 'react-virtuoso'
 import ConfirmModal from '../components/modals/ConfirmModal'
 import { deleteList } from '../services/profileService'
 import { useMobile } from '../contexts/useMobile'
+import { useSearch } from '../hooks/useSearch'
 import type { TMDBResult } from '../types'
 
 // Memoized item renderer to prevent re-mounts during scroll
@@ -25,15 +26,18 @@ const BrowseCard = memo(({ item, onAdd }: {
 const ListsEditPage: React.FC = () => {
     usePageTitle('Track1st - Lists')
     const { id } = useParams<{ id: string }>()
-    const hasInitializedRef = useRef(false)
-
     const { isMobile } = useMobile()
+    const {
+        inputValue,
+        setInputValue,
+        isLoading: isSearchLoading,
+        commitQuery,
+        clear: clearSearch,
+    } = useSearch()
     
     const {
         selectedList,
         listItems,
-        activeTab,
-        setActiveTab,
         title,
         setTitle,
         description,
@@ -45,8 +49,6 @@ const ListsEditPage: React.FC = () => {
         browseLoading,
         browsePage,
         hasMore,
-        browseMediaType,
-        setBrowseMediaType,
         selectedGenre,
         sortBy,
         watchlistIds,
@@ -83,22 +85,17 @@ const ListsEditPage: React.FC = () => {
             loadListDetails(id)
         } else if (id === 'new') {
             initNewList()
-            // Fetch browse data immediately after initializing new list
-            // since isNewList state update is async
-            fetchBrowseData(1, true)
         }
         fetchWatchlistIds()
-        hasInitializedRef.current = true
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id, loadListDetails, fetchWatchlistIds, initNewList])
 
     // Fetch browse data when filters change (not on initial load)
     useEffect(() => {
-        if (selectedList) {
+        if (selectedList || isNewList) {
             fetchBrowseData(1, true)
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedList, browseMediaType, sortBy, selectedGenre, committedQuery])
+    }, [selectedList, isNewList, sortBy, selectedGenre, committedQuery])
 
     return (
         <div className="lists-page lists-page--split">
@@ -166,26 +163,7 @@ const ListsEditPage: React.FC = () => {
                 {/* List Items Section - Show ALL items including watched */}
                 <div className="lists-page__items-section">
                     <div className="lists-page__items-header">
-                        <div className="lists-page__tabs">
-                            <button
-                                className={`lists-page__tab ${activeTab === 'all' ? 'lists-page__tab--active' : ''}`}
-                                onClick={() => setActiveTab('all')}
-                            >
-                                All ({listItems.length})
-                            </button>
-                            <button
-                                className={`lists-page__tab ${activeTab === 'movie' ? 'lists-page__tab--active' : ''}`}
-                                onClick={() => setActiveTab('movie')}
-                            >
-                                <i className="fa-solid fa-film"></i> Movies ({listItems.filter(i => i.media_type === 'movie').length})
-                            </button>
-                            <button
-                                className={`lists-page__tab ${activeTab === 'tv' ? 'lists-page__tab--active' : ''}`}
-                                onClick={() => setActiveTab('tv')}
-                            >
-                                <i className="fa-solid fa-tv"></i> TV Shows ({listItems.filter(i => i.media_type === 'tv').length})
-                            </button>
-                        </div>
+                        <h2>Your picks <span>({listItems.length})</span></h2>
                     </div>
 
                     {filteredListItems.length === 0 ? (
@@ -197,24 +175,26 @@ const ListsEditPage: React.FC = () => {
                         <div className="lists-page__items-grid">
                             {filteredListItems.map((item) => (
                                 <div key={item.id} className="lists-page__item-wrapper">
-                                    <div className="lists-page__reorder-controls">
-                                        <button
-                                            className="lists-page__reorder-btn"
-                                            onClick={() => handleMoveUp(item)}
-                                            disabled={listItems.indexOf(item) === 0 || reordering === item.id}
-                                            title="Move up"
-                                        >
-                                            <i className="fa-solid fa-arrow-up"></i>
-                                        </button>
-                                        <button
-                                            className="lists-page__reorder-btn"
-                                            onClick={() => handleMoveDown(item)}
-                                            disabled={listItems.indexOf(item) === listItems.length - 1 || reordering === item.id}
-                                            title="Move down"
-                                        >
-                                            <i className="fa-solid fa-arrow-down"></i>
-                                        </button>
-                                    </div>
+                                    {selectedList && !item.id.startsWith('draft-') && (
+                                        <div className="lists-page__reorder-controls">
+                                            <button
+                                                className="lists-page__reorder-btn"
+                                                onClick={() => handleMoveUp(item)}
+                                                disabled={filteredListItems.indexOf(item) === 0 || reordering === item.id}
+                                                title="Move up"
+                                            >
+                                                <i className="fa-solid fa-arrow-up"></i>
+                                            </button>
+                                            <button
+                                                className="lists-page__reorder-btn"
+                                                onClick={() => handleMoveDown(item)}
+                                                disabled={filteredListItems.indexOf(item) === filteredListItems.length - 1 || reordering === item.id}
+                                                title="Move down"
+                                            >
+                                                <i className="fa-solid fa-arrow-down"></i>
+                                            </button>
+                                        </div>
+                                    )}
                                     <MediaCard
                                         item={{
                                             id: item.tmdb_id,
@@ -237,27 +217,52 @@ const ListsEditPage: React.FC = () => {
             {/* Right side: Browse grid for adding items */}
             <div className="lists-page__discover-section">
                 <div className="lists-page__discover-header">
-                    <h2>Add Content</h2>
-                    <p>Use the search bar above to find movies and TV shows to add to your list</p>
+                    <h2>Find your next pick</h2>
+                    <p>Search movies and TV shows, then add them to your list.</p>
                 </div>
 
-                {/* Browse tabs */}
-                <div className="discover-controls">
-                    <div className="discover-tabs">
-                        <button
-                            className={`discover-tab ${browseMediaType === 'movie' ? 'active' : ''}`}
-                            onClick={() => setBrowseMediaType('movie')}
-                        >
-                            Movies
-                        </button>
-                        <button
-                            className={`discover-tab ${browseMediaType === 'tv' ? 'active' : ''}`}
-                            onClick={() => setBrowseMediaType('tv')}
-                        >
-                            TV Shows
-                        </button>
+                <form
+                    className="lists-page__search"
+                    onSubmit={(event) => {
+                        event.preventDefault()
+                        commitQuery()
+                    }}
+                >
+                    <div className="navbar-search-box">
+                        <svg className="navbar-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8" />
+                            <path d="m21 21-4.35-4.35" />
+                        </svg>
+                        <input
+                            type="text"
+                            className="navbar-search-input"
+                            placeholder="Search movies and TV shows"
+                            value={inputValue}
+                            onChange={(event) => setInputValue(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                    event.preventDefault()
+                                    commitQuery()
+                                }
+                            }}
+                            autoComplete="off"
+                            spellCheck="false"
+                            aria-label="Search movies and TV shows to add"
+                        />
+                        {isSearchLoading ? (
+                            <span className="lists-page__search-spinner" aria-label="Searching" />
+                        ) : inputValue ? (
+                            <button
+                                type="button"
+                                className="navbar-search-clear"
+                                onClick={clearSearch}
+                                aria-label="Clear search"
+                            >
+                                <i className="fa-solid fa-xmark" />
+                            </button>
+                        ) : null}
                     </div>
-                </div>
+                </form>
 
                 {browseLoading && browsePage === 1 ? (
                     <div className="discover-loading">
