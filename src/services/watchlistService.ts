@@ -271,25 +271,21 @@ export const saveAllEpisodesForShow = async (tmdbId: number, watchlistId: string
 
     const batchSize = 100
     for (const { season, episodes } of seasons) {
-        const episodeInserts = episodes.map((ep: { episode_number: number; id?: number; name?: string; still_path?: string | null; overview?: string; air_date?: string; runtime?: number }) => ({
-            watchlist_id: watchlistId,
+        const episodeInserts: WatchedEpisodeData[] = episodes.map((ep: { episode_number: number; id?: number; name?: string; still_path?: string | null; overview?: string; air_date?: string; runtime?: number }) => ({
             season_number: season,
             episode_number: ep.episode_number,
             tmdb_episode_id: ep.id,
             title: ep.name,
-            still_path: ep.still_path ?? undefined,
+            still_path: ep.still_path,
             overview: ep.overview,
-            air_date: ep.air_date && ep.air_date.trim() !== '' ? ep.air_date : null,
+            air_date: ep.air_date && ep.air_date.trim() !== '' ? ep.air_date : undefined,
             runtime: ep.runtime
         }))
 
         for (let i = 0; i < episodeInserts.length; i += batchSize) {
             const batch = episodeInserts.slice(i, i + batchSize)
             const attempt = async () => {
-                const { error } = await supabase.from('watchlist_episodes').upsert(batch, {
-                    onConflict: 'watchlist_id,season_number,episode_number'
-                })
-                if (error) throw error
+                await upsertWatchedEpisodes(watchlistId, batch)
             }
             try {
                 await attempt()
@@ -310,16 +306,27 @@ const normalizeEpisodeScore = (value?: number | null): number | undefined => {
     return value
 }
 
-type WatchedEpisodeData = {
+export type WatchedEpisodeData = {
     season_number: number
     episode_number: number
     tmdb_episode_id?: number
     title?: string
-    still_path?: string
+    still_path?: string | null
     overview?: string
     vote_average?: number
-    air_date?: string
+    air_date?: string | null
     runtime?: number
+}
+
+export const upsertWatchedEpisodes = async (
+    watchlistId: string,
+    episodes: WatchedEpisodeData[]
+): Promise<void> => {
+    const { error } = await supabase.rpc('upsert_watched_episodes', {
+        p_watchlist_id: watchlistId,
+        p_episodes: episodes
+    })
+    if (error) throw error
 }
 
 /**
@@ -437,7 +444,6 @@ export const markEpisodesWatched = async (
     if (episodes.length === 0) return true
 
     const episodeRows = episodes.map(episode => ({
-        watchlist_id: watchlistId,
         season_number: episode.season_number,
         episode_number: episode.episode_number,
         tmdb_episode_id: episode.tmdb_episode_id,
@@ -449,13 +455,9 @@ export const markEpisodesWatched = async (
         runtime: episode.runtime
     }))
 
-    const { error } = await supabase
-        .from('watchlist_episodes')
-        .upsert(episodeRows, {
-            onConflict: 'watchlist_id,season_number,episode_number'
-        })
-
-    if (error) {
+    try {
+        await upsertWatchedEpisodes(watchlistId, episodeRows)
+    } catch (error) {
         console.error('Failed to mark episodes as watched:', error)
         return false
     }
@@ -530,10 +532,8 @@ export const markEpisodeWatched = async (
     },
     nextEpisode?: { season_number: number; episode_number: number } | null
 ): Promise<boolean> => {
-    const { error } = await supabase
-        .from('watchlist_episodes')
-        .upsert({
-            watchlist_id: watchlistId,
+    try {
+        await upsertWatchedEpisodes(watchlistId, [{
             season_number: seasonNumber,
             episode_number: episodeNumber,
             tmdb_episode_id: episodeData.tmdb_episode_id,
@@ -543,11 +543,8 @@ export const markEpisodeWatched = async (
             vote_average: normalizeEpisodeScore(episodeData.vote_average),
             air_date: episodeData.air_date,
             runtime: episodeData.runtime
-        }, {
-            onConflict: 'watchlist_id,season_number,episode_number'
-        })
-
-    if (error) {
+        }])
+    } catch (error) {
         console.error('Failed to mark episode as watched:', error)
         return false
     }
@@ -1107,19 +1104,22 @@ export const backfillTmdbEpisodeIds = async (tmdbId: number, watchlistId: string
             }
         }
 
+        const episodeUpdates: WatchedEpisodeData[] = []
         for (const ep of episodes) {
             const key = `${ep.season_number}-${ep.episode_number}`
             const tmdbEpisodeId = episodeIdMap.get(key)
             if (tmdbEpisodeId) {
-                const { error: updateError } = await supabase
-                    .from('watchlist_episodes')
-                    .update({ tmdb_episode_id: tmdbEpisodeId, updated_at: new Date().toISOString() })
-                    .eq('id', ep.id)
-
-                if (!updateError) {
-                    fixedCount++
-                }
+                episodeUpdates.push({
+                    season_number: ep.season_number,
+                    episode_number: ep.episode_number,
+                    tmdb_episode_id: tmdbEpisodeId
+                })
             }
+        }
+
+        if (episodeUpdates.length > 0) {
+            await upsertWatchedEpisodes(watchlistId, episodeUpdates)
+            fixedCount = episodeUpdates.length
         }
     } catch (err) {
         console.error(`Failed to backfill tmdb_episode_ids for watchlist ${watchlistId}:`, err)

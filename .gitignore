@@ -37,8 +37,10 @@ android/app/google-services.json
 *.p12
 
 # Supabase deployment-specific files
-supabase/migrations/
+supabase/migrations/*
+!supabase/migrations/20261221113000_media_normalization.sql
 supabase/config.toml
+supabase_backup.sql
 
 # Local setup scripts.
 # Ad-hoc helpers live here and stay untracked, but the ones the CI workflow

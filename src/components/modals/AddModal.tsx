@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../../services/supabaseClient'
+import { upsertWatchedEpisodes } from '../../services/watchlistService'
 import { getTVDetails, getTVSeasonDetails, imageUrl } from '../../services/tmdbService'
 import { getReleaseIndex, getShowAirSchedule, isEpisodeAired } from '../../services/tvmazeService'
 import { getUTCTodayString } from '../../utils/dateUtils'
@@ -149,19 +150,23 @@ const filteredEpisodes = episodes.filter(ep => ep.season_number === selectedSeas
             const episodeInserts = Array.from(selectedEpisodes).map(key => {
                 const [season, epNum] = key.split('-').map(Number)
                 const ep = episodes.find(e => e.season_number === season && e.episode_number === epNum)
-                return supabase.from('watchlist_episodes').upsert({
-                    watchlist_id: watchlistId,
+                return {
                     season_number: season,
                     episode_number: epNum,
                     title: ep?.name,
                     still_path: ep?.still_path,
                     air_date: ep?.air_date,
                     runtime: ep?.runtime
-                }, {
-                    onConflict: 'watchlist_id,season_number,episode_number'
-                })
+                }
             })
-            await Promise.all(episodeInserts)
+            if (episodeInserts.length > 0) {
+                try {
+                    await upsertWatchedEpisodes(watchlistId, episodeInserts)
+                } catch (episodeError) {
+                    console.error('Failed to save selected episodes:', episodeError)
+                    alert('The show was added, but selected episodes could not be saved.')
+                }
+            }
             onAddWatchlistItem?.(data)
         }
         setAdding(false)
