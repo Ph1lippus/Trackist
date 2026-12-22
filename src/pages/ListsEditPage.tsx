@@ -124,39 +124,41 @@ const ListsEditPage: React.FC = () => {
                             maxLength={2500}
                         />
                     </div>
-                    <div className="form-group">
-                        <label className="checkbox-label">
-                            <input
-                                type="checkbox"
-                                checked={isPublic}
-                                onChange={(e) => setIsPublic(e.target.checked)}
-                            />
-                            <span>Make this list public</span>
-                        </label>
-                    </div>
-                    <div className="lists-page__form-actions">
-                        {!isNewList && (
-                            <button
-                                className="lists-page__action-btn lists-page__action-btn--danger"
-                                onClick={async () => {
-                                    if (confirm('Are you sure you want to delete this list?')) {
-                                        const { error } = await deleteList(selectedList!.id)
-                                        if (!error) {
-                                            navigate('/Lists')
+                    <div className={`lists-page__form-options${isNewList ? ' lists-page__form-options--new' : ''}`}>
+                        <div className="form-group lists-page__public-option">
+                            <label className="checkbox-label">
+                                <input
+                                    type="checkbox"
+                                    checked={isPublic}
+                                    onChange={(e) => setIsPublic(e.target.checked)}
+                                />
+                                <span>Make this list public</span>
+                            </label>
+                        </div>
+                        <div className="lists-page__form-actions">
+                            {!isNewList && (
+                                <button
+                                    className="lists-page__action-btn lists-page__action-btn--danger"
+                                    onClick={async () => {
+                                        if (confirm('Are you sure you want to delete this list?')) {
+                                            const { error } = await deleteList(selectedList!.id)
+                                            if (!error) {
+                                                navigate('/Lists')
+                                            }
                                         }
-                                    }
-                                }}
+                                    }}
+                                >
+                                    Delete List
+                                </button>
+                            )}
+                            <button
+                                className="lists-page__action-btn lists-page__action-btn--primary"
+                                onClick={handleSave}
+                                disabled={saving}
                             >
-                                Delete List
+                                {saving ? 'Saving...' : (isNewList ? 'Create List' : 'Save Changes')}
                             </button>
-                        )}
-                        <button
-                            className="lists-page__action-btn lists-page__action-btn--primary"
-                            onClick={handleSave}
-                            disabled={saving}
-                        >
-                            {saving ? 'Saving...' : (isNewList ? 'Create List' : 'Save Changes')}
-                        </button>
+                        </div>
                     </div>
                 </div>
 

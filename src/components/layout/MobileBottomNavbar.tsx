@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { CalendarDays, CircleUser, Compass, Film, Tv } from 'lucide-react';
+import { CalendarDays, CircleUser, Compass, Film, List as ListIcon, Tv } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import useDetailModalStore from '../../stores/detailModalStore';
 
@@ -22,12 +22,18 @@ const MobileBottomNavbar: React.FC = () => {
         { to: '/Movies', icon: Film, label: 'Movies'},
         { to: '/Discover', icon: Compass, label: 'Discover'},
         { to: '/UpcomingNew', icon: CalendarDays, label: 'Calendar'},
+        { to: '/Lists', icon: ListIcon, label: 'Lists'},
         { to: '/Profile', icon: CircleUser, label: 'Profile'},
     ];
 
     const activeTo = navItems.find(
         (i) => location.pathname === i.to || location.pathname.startsWith(i.to + '/')
-    )?.to;
+    )?.to ?? (
+        location.pathname.startsWith('/ListsDetail/') ||
+        location.pathname.startsWith('/ListsEditPage/')
+            ? '/Lists'
+            : undefined
+    );
 
     const scrollToTop = useCallback(() => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -65,7 +71,7 @@ const MobileBottomNavbar: React.FC = () => {
                         key={item.to}
                         to={item.to}
                         className={({ isActive }) =>
-                            `mobile-bottom-navbar-link${isActive ? ' active' : ''}`
+                            `mobile-bottom-navbar-link${isActive || activeTo === item.to ? ' active' : ''}`
                         }
                         title={item.label}
                         aria-label={item.label}

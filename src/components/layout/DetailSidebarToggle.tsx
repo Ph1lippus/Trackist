@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { useMobile } from '../../contexts/useMobile'
 import { useDetailSidebar } from '../../hooks/useDetailSidebar'
+import { useAuth } from '../../hooks/useAuth'
 import useDetailModalStore from '../../stores/detailModalStore'
 
 const isDetailPage = (pathname: string): boolean =>
@@ -13,13 +14,19 @@ const DetailSidebarToggle: React.FC = () => {
     const location = useLocation()
     const { isMobile } = useMobile()
     const { isOpen, alwaysOpen, toggle } = useDetailSidebar()
+    const { user } = useAuth()
     const isModalOpen = useDetailModalStore((state) => state.isOpen)
     const modalType = useDetailModalStore((state) => state.type)
 
     if (!isMobile || alwaysOpen) return null
 
     // Person pages/modals render no action bar, so there is no sidebar to toggle.
-    const showable = isDetailPage(location.pathname) || (isModalOpen && modalType !== 'person')
+    const showable = isDetailPage(location.pathname) ||
+        (Boolean(user) && (
+            location.pathname === '/Lists' ||
+            /^\/ListsDetail\/[^/]+$/.test(location.pathname)
+        )) ||
+        (isModalOpen && modalType !== 'person')
     if (!showable) return null
 
     return (

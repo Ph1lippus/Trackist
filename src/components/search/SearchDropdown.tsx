@@ -76,17 +76,17 @@ const SearchDropdown: React.FC<SearchDropdownProps> = ({
     const visibleSections = useMemo<Array<keyof SearchResultsByKind>>(() => {
         switch (context) {
             case 'discover':
-                return ['movies', 'tv', 'people', 'users', 'lists']
+                return ['lists', 'movies', 'tv', 'people', 'users']
             case 'movies':
-                return ['movies']
+                return ['lists', 'movies']
             case 'tvshows':
-                return ['tv']
+                return ['lists', 'tv']
             case 'finished':
-                return ['movies', 'tv']
+                return ['lists', 'movies', 'tv']
             case 'lists':
                 return ['lists']
             default:
-                return ['movies', 'tv', 'people', 'lists']
+                return ['lists', 'movies', 'tv', 'people', 'users']
         }
     }, [context])
 
@@ -176,16 +176,13 @@ const SearchDropdown: React.FC<SearchDropdownProps> = ({
                                     </span>
                                 </div>
                                 <div className="search-dropdown__items">
-                                    {sectionResults
-                                        .map((result) => ({ result, img: getResultImageUrl(result) }))
-                                        .sort((a, b) => Number(!a.img) - Number(!b.img))
-                                        .map(({ result }) => (
-                                            <SearchResultRow
-                                                key={`${result.kind}-${result.id}`}
-                                                result={result}
-                                                onClick={() => handleResultClick(result)}
-                                            />
-                                        ))}
+                                    {sectionResults.map((result) => (
+                                        <SearchResultRow
+                                            key={`${result.kind}-${result.id}`}
+                                            result={result}
+                                            onClick={() => handleResultClick(result)}
+                                        />
+                                    ))}
                                 </div>
                             </div>
                         )

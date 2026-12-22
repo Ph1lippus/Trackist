@@ -318,6 +318,13 @@ export interface ListFeatureDetails {
     backdrop_path?: string | null
     images?: {
         logos?: { file_path: string; language?: string | null }[]
+        backdrops?: {
+            file_path: string
+            iso_639_1?: string | null
+            width?: number
+            vote_average?: number
+            vote_count?: number
+        }[]
     }
 }
 
@@ -325,7 +332,7 @@ export const getListFeatureDetails = (
     mediaType: 'movie' | 'tv',
     id: number
 ): Promise<ListFeatureDetails> => getCachedOrFetch(
-    'list-feature-details',
+    'list-feature-details-v2',
     `${mediaType}:${id}`,
     async () => {
         const path = mediaType === 'movie'
@@ -341,7 +348,7 @@ export const getListFeatureDetails = (
             name?: string
             overview?: string
             backdrop_path?: string | null
-            images?: { logos?: { file_path: string; language?: string | null }[] }
+            images?: ListFeatureDetails['images']
         }
         const title = mediaType === 'movie' ? data.title : data.name
         if (!title) {

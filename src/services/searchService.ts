@@ -36,7 +36,7 @@ function tmdbToSearchResult(r: TMDBResult, score?: number): BaseSearchResult {
 }
 
 /**
- * Context A — Discover: global scope across Movies, TV, People, Trackist Users, and Public User Lists.
+ * Context A — Discover: global scope across lists, Movies, TV, People, and Trackist Users.
  * Uses TMDB multi + person search, then applies fuzzy post-filtering for typo tolerance.
  */
 async function searchDiscover(
@@ -48,7 +48,7 @@ async function searchDiscover(
     const [multiRes, personRes, lists, users] = await Promise.all([
         searchMulti(query, 1),
         searchPerson(query, 1),
-        searchPublicLists(query, signal, maxPerKind),
+        searchLists(query, signal, maxPerKind),
         searchUsers(query, signal, maxPerKind),
     ])
 
@@ -93,7 +93,7 @@ async function searchDiscover(
         else if (result.kind === 'person' && people.length < maxPerKind) people.push(result)
     }
 
-    return [...movies, ...tv, ...people, ...users, ...lists]
+    return [...lists, ...movies, ...tv, ...people, ...users]
 }
 
 /**
@@ -108,9 +108,10 @@ async function searchMedia(
     maxPerKind: number,
     allowedTypes: Array<'movie' | 'tv'>
 ): Promise<BaseSearchResult[]> {
-    const [multiRes, personRes] = await Promise.all([
+    const [multiRes, personRes, lists] = await Promise.all([
         searchMulti(query, 1),
         searchPerson(query, 1),
+        searchLists(query, signal, maxPerKind),
     ])
 
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
@@ -144,7 +145,7 @@ async function searchMedia(
         results.push(tmdbToSearchResult(item, score))
     }
 
-    return results
+    return [...lists, ...results]
 }
 
 /**
@@ -206,29 +207,41 @@ async function searchLists(
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
     if (!user) return []
 
-    // User's own lists
-    const { data: ownLists } = await supabase
-        .from('lists')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('updated_at', { ascending: false })
+    const [ownResult, matchingPublicResult, recentPublicResult] = await Promise.all([
+        supabase
+            .from('lists')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('updated_at', { ascending: false }),
+        supabase
+            .from('lists')
+            .select('*')
+            .eq('is_public', true)
+            .ilike('title', `%${query}%`)
+            .order('updated_at', { ascending: false })
+            .limit(50),
+        supabase
+            .from('lists')
+            .select('*')
+            .eq('is_public', true)
+            .order('updated_at', { ascending: false })
+            .limit(50),
+    ])
 
-    if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
-
-    // Public lists by anyone
-    const { data: publicLists } = await supabase
-        .from('lists')
-        .select('*')
-        .eq('is_public', true)
-        .order('updated_at', { ascending: false })
-        .limit(50)
+    if (ownResult.error) throw ownResult.error
+    if (matchingPublicResult.error) throw matchingPublicResult.error
+    if (recentPublicResult.error) throw recentPublicResult.error
 
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
     // Merge + dedupe (own lists take priority)
     const seen = new Set<string>()
     const merged: UserList[] = []
-    for (const list of [...(ownLists || []), ...(publicLists || [])]) {
+    for (const list of [
+        ...(ownResult.data || []),
+        ...(matchingPublicResult.data || []),
+        ...(recentPublicResult.data || []),
+    ]) {
         if (seen.has(list.id)) continue
         seen.add(list.id)
         merged.push(list)
@@ -249,35 +262,6 @@ async function searchLists(
         subtitle: item.is_public ? 'Public list' : 'Private list',
         listRecord: item,
         score,
-    }))
-}
-
-/**
- * Search only public lists (used by the Discover context).
- */
-async function searchPublicLists(
-    query: string,
-    signal: AbortSignal,
-    maxPerKind: number
-): Promise<BaseSearchResult[]> {
-    const { data, error } = await supabase
-        .from('lists')
-        .select('*')
-        .eq('is_public', true)
-        .ilike('title', `%${query}%`)
-        .order('updated_at', { ascending: false })
-        .limit(maxPerKind)
-
-    if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
-    if (error || !data) return []
-
-    return data.map((list, idx) => ({
-        id: list.id,
-        kind: 'list' as const,
-        title: list.title,
-        subtitle: 'Public list',
-        listRecord: list,
-        score: 1 - idx * 0.05,
     }))
 }
 

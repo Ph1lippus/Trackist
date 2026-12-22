@@ -135,6 +135,7 @@ const AppContent: React.FC = () => {
     // the page until these report ready, so the reveal happens as one unit
     // behind the transparent navbar — no color split mid-transition.
     const isBackdropDetailPage = Boolean(location.pathname.match(/^\/(movie|tv)\/\d+$/) || location.pathname.match(/^\/tv\/\d+\/season\/\d+\/episode\/\d+$/))
+    const isListDetailPage = Boolean(location.pathname.match(/^\/ListsDetail\/[^/]+$/))
     const [detailCoverRevealed, setDetailCoverRevealed] = useState(false)
 
     // Collapse the reveal cover back to opaque whenever the route changes
@@ -537,7 +538,7 @@ const AppContent: React.FC = () => {
             )}
             <main className={`page-main flex-grow-1 ${isAuthPage ? 'auth-page' : ''} ${hideFooter ? 'page-main--no-footer' : ''}${isPersonPage ? ' person-page' : ''}${isModalVisible ? ' is-modal-backdrop-hidden' : ''}`} inert={isModalVisible || undefined}>
                 <ErrorBoundary resetKey={location.pathname}>
-                    <div key={location.pathname} className={`page-transition-wrapper${isBackdropDetailPage ? ' page-transition-wrapper--no-anim' : ''}`}>
+                    <div key={location.pathname} className={`page-transition-wrapper${isBackdropDetailPage || isListDetailPage ? ' page-transition-wrapper--no-anim' : ''}`}>
                     <Routes>
                     <Route path="/" element={user ? <Navigate to={defaultRoute} replace /> : <Login />} />
                     <Route path="/Discover" element={user ? <Discover key="discover" /> : <Navigate to="/login" replace />} />

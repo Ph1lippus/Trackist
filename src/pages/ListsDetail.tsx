@@ -1,29 +1,29 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Pencil } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useAuth } from '../hooks/useAuth'
+import { useDetailSidebar } from '../hooks/useDetailSidebar'
 import { useMediaCardIcons } from '../hooks/useMediaCardIcons'
 import { useListsLogic } from '../hooks/useListsLogic'
 import MediaCard from '../components/media/MediaCard'
 import { VirtuosoGrid } from 'react-virtuoso'
 import ConfirmModal from '../components/modals/ConfirmModal'
 import { useMobile } from '../contexts/useMobile'
-import { getListFeatureDetails, imageUrl } from '../services/tmdbService'
+import { getBestBackdropPath, getListFeatureDetails, imageUrl, imageUrlOriginal } from '../services/tmdbService'
+import type { ListFeatureDetails } from '../services/tmdbService'
 
 const ListsDetail: React.FC = () => {
     usePageTitle('Track1st - Lists')
     const { user } = useAuth()
     const { id } = useParams<{ id: string }>()
     const { showIcons } = useMediaCardIcons()
+    const { isOpen: isSidebarOpen, setOpen } = useDetailSidebar()
 
     const { isMobile } = useMobile()
-    const [featuredData, setFeaturedData] = useState<{
-        key: string
-        title: string
-        overview?: string
-        backdrop_path?: string | null
-        images?: { logos?: { file_path: string; language?: string | null }[] }
-    } | null>(null)
+    const [initialLoading, setInitialLoading] = useState(true)
+    const [featuredData, setFeaturedData] = useState<({ key: string } & ListFeatureDetails) | null>(null)
     const {
         selectedList,
         listItems,
@@ -59,7 +59,8 @@ const ListsDetail: React.FC = () => {
     )
     const featuredKey = featuredItem ? `${featuredItem.media_type}:${featuredItem.tmdb_id}` : null
     const activeFeaturedData = featuredData?.key === featuredKey ? featuredData : null
-    const featuredBackdrop = activeFeaturedData?.backdrop_path ?? null
+    const featuredBackdrop = getBestBackdropPath(activeFeaturedData?.images?.backdrops) ??
+        activeFeaturedData?.backdrop_path ?? null
     const featuredTitle = activeFeaturedData?.title ?? featuredItem?.title ?? ''
     const featuredDescription = activeFeaturedData?.overview || featuredItem?.overview || ''
     const logos = activeFeaturedData?.images?.logos
@@ -68,13 +69,24 @@ const ListsDetail: React.FC = () => {
 
     // Load list details when component mounts or id changes
     useEffect(() => {
+        let cancelled = false
+
         async function loadData() {
-            if (id) {
-                await loadListDetails(id)
+            try {
+                if (id) await loadListDetails(id)
+            } finally {
+                if (!cancelled) setInitialLoading(false)
             }
-            await fetchWatchlistIds()
         }
-        loadData()
+
+        void loadData()
+        void fetchWatchlistIds().catch(error => {
+            console.error('Failed to load list watchlist status:', error)
+        })
+
+        return () => {
+            cancelled = true
+        }
     }, [id, loadListDetails, fetchWatchlistIds])
 
     useEffect(() => {
@@ -99,9 +111,10 @@ const ListsDetail: React.FC = () => {
         }
     }, [featuredItem, featuredKey])
 
-    if (listDetailsLoading || listItemsLoading) {
+    if ((initialLoading && !selectedList) || listDetailsLoading || listItemsLoading) {
         return (
-            <section className="lists-page">
+            <section className="detail-page-loading" aria-live="polite">
+                Loading list...
             </section>
         )
     }
@@ -124,10 +137,11 @@ const ListsDetail: React.FC = () => {
                 {featuredBackdrop && (
                     <div className="lists-page__backdrop" aria-hidden="true">
                         <img
-                            src={imageUrl(featuredBackdrop, 'w1280') ?? undefined}
+                            src={imageUrlOriginal(featuredBackdrop) ?? undefined}
                             alt=""
+                            loading="eager"
                             decoding="async"
-                            fetchPriority="low"
+                            fetchPriority="high"
                         />
                     </div>
                 )}
@@ -289,6 +303,23 @@ const ListsDetail: React.FC = () => {
 )}
                 </div>
             </div>
+
+            {isMobile && selectedList.id === id && user?.id === selectedList.user_id && createPortal(
+                <div className={`detail-page__actions-mobile${isSidebarOpen ? ' detail-page__actions-mobile--open' : ''}`}>
+                    <button
+                        className="detail-page__icon-btn"
+                        onClick={() => {
+                            setOpen(false)
+                            navigate(`/ListsEditPage/${selectedList.id}`)
+                        }}
+                        aria-label="Edit list"
+                        title="Edit list"
+                    >
+                        <Pencil size={18} />
+                    </button>
+                </div>,
+                document.body
+            )}
 
             {showWatchConfirmModal && (
                 <ConfirmModal

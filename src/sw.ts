@@ -54,15 +54,13 @@ registerRoute(
   })
 )
 
-// TMDB images - NetworkFirst with a shorter cache window so new TMDB backdrop selections
-// don't stay stuck behind stale browser/service-worker image responses.
+// TMDB image paths are immutable, so serve repeat views directly from cache.
 registerRoute(
   ({ url }) => url.hostname === 'image.tmdb.org',
-  new NetworkFirst({
+  new CacheFirst({
     cacheName: 'tmdb-image-cache-v2',
-    networkTimeoutSeconds: 10,
     plugins: [
-      new ExpirationPlugin({ maxEntries: 200, maxAgeSeconds: 60 * 30 }),
+      new ExpirationPlugin({ maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 }),
     ],
   })
 )

@@ -944,7 +944,7 @@ export const useListsLogic = (): UseListsLogicResult => {
         }
     }, [selectedList, listItems, watchedListItems, reordering, fetchListItems, libraryStore])
 
-    // Filter lists based on global search (public + user's own lists)
+    // Filter the current user's lists based on the global search.
     const filteredLists = useMemo(() => {
         if (!committedQuery) return lists
         const q = committedQuery.toLowerCase()

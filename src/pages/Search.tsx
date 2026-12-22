@@ -15,10 +15,11 @@ const SECTION_LABELS: Record<keyof SearchResultsByKind, string> = {
     lists: 'Lists',
 }
 
-type FilterTab = 'all' | 'movies' | 'tv' | 'people' | 'users'
+type FilterTab = 'all' | 'lists' | 'movies' | 'tv' | 'people' | 'users'
 
 const TABS: Array<{ value: FilterTab; label: string }> = [
     { value: 'all', label: 'All' },
+    { value: 'lists', label: 'Lists' },
     { value: 'movies', label: 'Movies' },
     { value: 'tv', label: 'TV Shows' },
     { value: 'people', label: 'People' },
@@ -62,14 +63,16 @@ const Search: React.FC = () => {
     // Sections shown based on the active filter tab
     const visibleSections: Array<keyof SearchResultsByKind> =
         activeTab === 'all'
-            ? ['movies', 'tv', 'people', 'users']
-            : activeTab === 'movies'
-                ? ['movies']
-                : activeTab === 'tv'
-                    ? ['tv']
-                    : activeTab === 'people'
-                        ? ['people']
-                        : ['users']
+            ? ['lists', 'movies', 'tv', 'people', 'users']
+            : activeTab === 'lists'
+                ? ['lists']
+                : activeTab === 'movies'
+                    ? ['movies']
+                    : activeTab === 'tv'
+                        ? ['tv']
+                        : activeTab === 'people'
+                            ? ['people']
+                            : ['users']
 
     const hasResults = visibleSections.some((s) => groupedResults[s].length > 0)
 
@@ -160,16 +163,13 @@ const Search: React.FC = () => {
                                             </span>
                                         </div>
                                         <div className="search-page__items">
-                                            {sectionResults
-                                                .map((result) => ({ result, img: getResultImageUrl(result) }))
-                                                .sort((a, b) => Number(!a.img) - Number(!b.img))
-                                                .map(({ result }) => (
-                                                    <SearchResultRow
-                                                        key={`${result.kind}-${result.id}`}
-                                                        result={result}
-                                                        onClick={() => handleClickResult(result)}
-                                                    />
-                                                ))}
+                                            {sectionResults.map((result) => (
+                                                <SearchResultRow
+                                                    key={`${result.kind}-${result.id}`}
+                                                    result={result}
+                                                    onClick={() => handleClickResult(result)}
+                                                />
+                                            ))}
                                         </div>
                                     </div>
                                 )
