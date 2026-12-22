@@ -10,7 +10,7 @@ Track your movies and TV shows — all in one place. A modern, privacy-focused w
 - **Search** — Discover movies and TV shows by title, plus browse cast and crew details.
 - **Watchlists** — Personal lists with public/private sharing. Mark shows/movies as planning, watching, completed, or caught up.
 - **Episode Tracking** — For TV shows, mark individual episodes as watched, unwatch them, and see your progress at a glance.
-- **Rewatch History** — Confirm and log movie rewatches, TV episode replays, and completed TV rewatches without overwriting existing episode progress. Remove individual mistaken entries from Statistics.
+- **Rewatch History** — Use the **Rewatch All Episodes** icon on a finished TV show's detail page to log every previously watched episode in one operation, without overwriting existing episode progress. Movie and individual episode rewatches can also be logged and removed from Statistics.
 - **Statistics** — Expanded insights into your watch history, including rewatch activity, runtime totals, status breakdowns, and completion rates.
 - **Responsive Design** — Dedicated mobile UI for on-the-go tracking, with a native-app-like experience.
 - **Native App** — Built with Capacitor for iOS and Android.
