@@ -6270,7 +6270,7 @@ button:focus-visible {
 }
 
 .lists-page__overview-header {
-    margin-bottom: 0.5rem;
+    margin-bottom: 2.5rem!important;
 }
 
 .lists-page__overview-header h1 {
@@ -15584,8 +15584,8 @@ html.native-app .detail-overlay__scroll--person {
 
     .lists-page__grid .lists-page__card {
         display: grid;
-        grid-template-columns: 180px minmax(0, 1fr);
-        min-height: 174px;
+        grid-template-columns: 200px minmax(0, 1fr);
+        min-height: 200px;
         overflow: hidden;
         width: 100%;
         margin: 0;
