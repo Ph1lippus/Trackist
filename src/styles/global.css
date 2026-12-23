@@ -223,9 +223,6 @@
     .detail-page__episode-card{
         margin-right: 0px!important;
     }
-    .lists-page__overview-header {
-        margin-left: 2.5%;
-    }
     .lists-page__card {
         margin: 0 auto;
         width: 95%;
@@ -317,7 +314,6 @@
         padding-left: 1rem;
     }
     .lists-page__overview-header{
-        margin-top: 2rem;
         margin-bottom: 0rem !important;
     }
     .main{
