@@ -222,6 +222,8 @@ export interface UserList {
         avatar_url?: string
     }
     poster?: string | null
+    item_count?: number
+    watched_count?: number
 }
 
 export interface ListItem {
@@ -237,5 +239,6 @@ export interface ListItem {
     vote_average?: number
     added_at: string
     watched_at?: string
+    position?: number
 }
 

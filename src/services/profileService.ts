@@ -462,43 +462,62 @@ export const reorderListItem = async (listId: string, itemId: string, newPositio
         .eq('list_id', listId)
 }
 
-export const swapListItems = async (listId: string, itemId1: string, itemId2: string) => {
-    const { data: items, error: fetchError } = await supabase
-        .from('list_items')
-        .select('id, position')
-        .in('id', [itemId1, itemId2])
-        .eq('list_id', listId)
-    if (fetchError) throw fetchError
-    if (!items || items.length !== 2) {
-        throw new Error('Could not find both list items to reorder.')
+export const swapListItems = async (
+    listId: string,
+    itemId1: string,
+    itemId2: string,
+    knownPosition1?: number,
+    knownPosition2?: number,
+) => {
+    let position1 = knownPosition1
+    let position2 = knownPosition2
+
+    // Skip the extra SELECT when the caller already knows both positions.
+    if (position1 == null || position2 == null || position1 === position2) {
+        const { data: items, error: fetchError } = await supabase
+            .from('list_items')
+            .select('id, position')
+            .in('id', [itemId1, itemId2])
+            .eq('list_id', listId)
+        if (fetchError) throw fetchError
+        if (!items || items.length !== 2) {
+            throw new Error('Could not find both list items to reorder.')
+        }
+        position1 = items.find(item => item.id === itemId1)?.position
+        position2 = items.find(item => item.id === itemId2)?.position
+        if (position1 == null || position2 == null) {
+            throw new Error('Could not find both list items to reorder.')
+        }
     }
 
-    const item1 = items.find(item => item.id === itemId1)
-    const item2 = items.find(item => item.id === itemId2)
-    if (!item1 || !item2) throw new Error('Could not find both list items to reorder.')
-
-    const { error: firstError } = await supabase
-        .from('list_items')
-        .update({ position: item2.position })
-        .eq('id', itemId1)
-        .eq('list_id', listId)
-    if (firstError) throw firstError
-
-    const { error: secondError } = await supabase
-        .from('list_items')
-        .update({ position: item1.position })
-        .eq('id', itemId2)
-        .eq('list_id', listId)
-    if (secondError) {
-        const { error: rollbackError } = await supabase
+    // Both updates are independent; run them concurrently for a snappy reorder.
+    const [firstResult, secondResult] = await Promise.all([
+        supabase
             .from('list_items')
-            .update({ position: item1.position })
+            .update({ position: position2 })
             .eq('id', itemId1)
-            .eq('list_id', listId)
-        if (rollbackError) {
-            console.error('Failed to restore list item position after a reorder error:', rollbackError)
-        }
-        throw secondError
+            .eq('list_id', listId),
+        supabase
+            .from('list_items')
+            .update({ position: position1 })
+            .eq('id', itemId2)
+            .eq('list_id', listId),
+    ])
+
+    if (firstResult.error || secondResult.error) {
+        await Promise.all([
+            supabase
+                .from('list_items')
+                .update({ position: position1 })
+                .eq('id', itemId1)
+                .eq('list_id', listId),
+            supabase
+                .from('list_items')
+                .update({ position: position2 })
+                .eq('id', itemId2)
+                .eq('list_id', listId),
+        ])
+        throw firstResult.error ?? secondResult.error
     }
 }
 

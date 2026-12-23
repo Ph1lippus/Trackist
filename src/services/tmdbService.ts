@@ -316,12 +316,21 @@ export interface ListFeatureDetails {
     title: string
     overview?: string
     backdrop_path?: string | null
+    poster_path?: string | null
     images?: {
         logos?: { file_path: string; language?: string | null }[]
         backdrops?: {
             file_path: string
             iso_639_1?: string | null
             width?: number
+            vote_average?: number
+            vote_count?: number
+        }[]
+        posters?: {
+            file_path: string
+            iso_639_1?: string | null
+            width?: number
+            height?: number
             vote_average?: number
             vote_count?: number
         }[]
@@ -332,7 +341,7 @@ export const getListFeatureDetails = (
     mediaType: 'movie' | 'tv',
     id: number
 ): Promise<ListFeatureDetails> => getCachedOrFetch(
-    'list-feature-details-v2',
+    'list-feature-details-v3',
     `${mediaType}:${id}`,
     async () => {
         const path = mediaType === 'movie'
@@ -348,6 +357,7 @@ export const getListFeatureDetails = (
             name?: string
             overview?: string
             backdrop_path?: string | null
+            poster_path?: string | null
             images?: ListFeatureDetails['images']
         }
         const title = mediaType === 'movie' ? data.title : data.name
@@ -359,6 +369,7 @@ export const getListFeatureDetails = (
             title,
             overview: data.overview,
             backdrop_path: data.backdrop_path,
+            poster_path: data.poster_path,
             images: data.images,
         }
     },
@@ -465,6 +476,8 @@ export const getMovieCredits = async (id: number): Promise<{
         character: string
         profile_path?: string | null
         order: number
+        popularity?: number
+        known_for_department?: string
     }[]
     crew: {
         id: number
@@ -485,6 +498,8 @@ export const getTVShowCredits = async (id: number): Promise<{
         character: string
         profile_path?: string | null
         order: number
+        popularity?: number
+        known_for_department?: string
     }[]
     crew: {
         id: number

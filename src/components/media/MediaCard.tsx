@@ -4,6 +4,7 @@ import type { TMDBResult } from '../../types'
 import { Link } from "react-router-dom"
 import { useMobile } from '../../contexts/useMobile'
 import useDetailModalStore from '../../stores/detailModalStore'
+import { Bookmark, Eye, EyeOff, Plus, Trash2 } from 'lucide-react'
 
 type ResultItem = TMDBResult
 
@@ -179,11 +180,12 @@ const MediaCard: React.FC<MediaCardProps> = ({
                         }}
                         title={isInWatchlist ? (isPerson ? 'Following' : 'In watchlist') : (isPerson ? 'Follow' : 'Add to watchlist')}
                     >
-                        {isInWatchlist ? (
-                            <i className="fa-solid fa-bookmark" style={{ color: '#68ffae' }}></i>
-                        ) : (
-                            <i className="fa-regular fa-bookmark"></i>
-                        )}
+                        <Bookmark
+                            size={18}
+                            strokeWidth={2}
+                            color="currentColor"
+                            fill={isInWatchlist ? 'currentColor' : 'none'}
+                        />
                     </button>
                 )}
                 {showAddToListButton && (
@@ -195,9 +197,7 @@ const MediaCard: React.FC<MediaCardProps> = ({
                         }}
                         title="Add to list"
                     >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="16" height="16">
-                            <path d="M4 6h16M4 12h16M4 18h16" />
-                        </svg>
+                        <Plus size={18} strokeWidth={2} />
                     </button>
                 )}
                 {showMarkWatched && (
@@ -209,7 +209,7 @@ const MediaCard: React.FC<MediaCardProps> = ({
                         }}
                         title="Mark as watched"
                     >
-                        <i className="fa-solid fa-eye"></i>
+                        <Eye size={18} strokeWidth={2} />
                     </button>
                 )}
                 {showMarkUnwatched && (
@@ -221,7 +221,7 @@ const MediaCard: React.FC<MediaCardProps> = ({
                         }}
                         title="Mark as unwatched"
                     >
-                        <i className="fa-solid fa-eye-slash"></i>
+                        <EyeOff size={18} strokeWidth={2} />
                     </button>
                 )}
                 {showDeleteButton && (
@@ -232,9 +232,8 @@ const MediaCard: React.FC<MediaCardProps> = ({
                             e.stopPropagation()
                         }}
                         title="Remove from list"
-                        style={{ color: '#ff6b6b' }}
                     >
-                        <i className="fa-solid fa-trash"></i>
+                        <Trash2 size={18} strokeWidth={2} />
                     </button>
                 )}
                 {showInWatchlistIndicator && (
@@ -247,7 +246,12 @@ const MediaCard: React.FC<MediaCardProps> = ({
                         }}
                     >
                         {isInWatchlist ? (
-                            <i className="fa-solid fa-bookmark" style={{ color: '#68ffae' }}></i>
+                            <Bookmark
+                                size={18}
+                                strokeWidth={2}
+                                color="currentColor"
+                                fill={isInWatchlist ? 'currentColor' : 'none'}
+                            />
                         ) : (
                             <i className="fa-regular fa-bookmark"></i>
                         )}

@@ -198,29 +198,69 @@ export const useListsLogic = (): UseListsLogicResult => {
         // 2. Combine all list IDs
         const allListIds = [...userLists.map(l => l.id), ...publicListsData.map(l => l.id)]
 
-        // 3. Fetch ALL list items for these lists (only poster_path and list_id)
+        // 3. Fetch list items for posters and the current user's list counts.
         const posterMap: Record<string, string | null> = {}
+        const userListIds = new Set(userLists.map(list => list.id))
+        const listStats: Record<string, { item_count: number; watched_count: number }> = {}
+        let listItems: Array<{
+            list_id: string
+            poster_path: string | null
+            media_type: 'movie' | 'tv'
+            tmdb_id: number
+            watched_at: string | null
+        }> = []
         if (allListIds.length > 0) {
-            const { data: items, error: itemsError } = await supabase
+            const { data, error: itemsError } = await supabase
                 .from('list_items')
-                .select('list_id, poster_path')
+                .select('list_id, poster_path, media_type, tmdb_id, watched_at')
                 .in('list_id', allListIds)
                 .order('added_at', { ascending: true })
 
-            if (!itemsError && items) {
-                // Group by list_id and take the first one
-                items.forEach(item => {
-                    if (!posterMap[item.list_id]) {
-                        posterMap[item.list_id] = item.poster_path
-                    }
-                })
+            if (itemsError) {
+                console.error('Failed to fetch list items:', itemsError)
+            } else {
+                listItems = data ?? []
             }
         }
+
+        listItems.forEach(item => {
+            if (!posterMap[item.list_id]) {
+                posterMap[item.list_id] = item.poster_path
+            }
+            if (!userListIds.has(item.list_id)) return
+
+            listStats[item.list_id] ??= { item_count: 0, watched_count: 0 }
+            listStats[item.list_id].item_count++
+        })
+
+        const watchedItemsResult = user && userListIds.size > 0
+            ? await supabase
+                .from('watchlist')
+                .select('media_type, tmdb_id')
+                .eq('user_id', user.id)
+                .in('status', ['completed', 'caught_up'])
+            : null
+        if (watchedItemsResult?.error) {
+            console.error('Failed to fetch watched list items:', watchedItemsResult.error)
+        }
+        const watchedKeys = new Set(
+            (watchedItemsResult?.data ?? []).map(item => `${item.media_type}:${item.tmdb_id}`)
+        )
+        listItems.forEach(item => {
+            if (
+                userListIds.has(item.list_id) &&
+                (item.watched_at || watchedKeys.has(`${item.media_type}:${item.tmdb_id}`))
+            ) {
+                listStats[item.list_id].watched_count++
+            }
+        })
 
         // 4. Merge the poster into the list objects
         const userListsWithPoster = userLists.map(list => ({
             ...list,
-            poster: posterMap[list.id] || null
+            poster: posterMap[list.id] || null,
+            item_count: listStats[list.id]?.item_count ?? 0,
+            watched_count: listStats[list.id]?.watched_count ?? 0,
         }))
 
         const publicListsWithPoster = publicListsData.map(list => ({
@@ -462,7 +502,7 @@ export const useListsLogic = (): UseListsLogicResult => {
                 }))
 
             if (reset || page === 1) {
-                setBrowseResults(newResults)
+                setBrowseResults(committedQuery ? newResults : newResults.slice(0, 20))
             } else {
                 setBrowseResults(prev => {
                     const existingIds = new Set(prev.map(item => `${item.media_type}:${item.id}`))
@@ -471,12 +511,13 @@ export const useListsLogic = (): UseListsLogicResult => {
                 })
             }
             setBrowsePage(page)
-            setHasMore(page < totalPages)
+            setHasMore(Boolean(committedQuery) && page < totalPages)
         } catch (err) {
             console.error('Failed to fetch browse data:', err)
             // Ensure browse results are set to empty array on error
             if (reset || page === 1) {
                 setBrowseResults([])
+                setHasMore(false)
             }
         } finally {
             setBrowseLoading(false)
@@ -557,7 +598,7 @@ export const useListsLogic = (): UseListsLogicResult => {
                 cacheService.clearPattern('list_items')
                 await fetchListItems(listId)
             }
-            navigate(`/ListsDetail/${listId}`)
+            navigate(`/ListsDetail/${listId}`, { replace: true })
         } catch (err) {
             console.error('Failed to save list:', err)
             alert('Failed to save list. Please try again.')
@@ -891,58 +932,51 @@ export const useListsLogic = (): UseListsLogicResult => {
         setPendingDeleteItem(null)
     }, [])
 
-    // Reorder handlers
-    const handleMoveUp = useCallback(async (item: ListItem) => {
+    // Optimistic reorder: update the UI and cache immediately, then persist both
+    // positions concurrently without refetching the whole list or library.
+    const moveListItem = useCallback(async (item: ListItem, direction: -1 | 1) => {
         if (!selectedList || reordering) return
-        const reorderableItems = listItems.filter(listItem => !watchedListItems.has(listItem.tmdb_id))
-        const itemIndex = reorderableItems.findIndex(listItem => listItem.id === item.id)
-        if (itemIndex <= 0) return
+        const previousOrder = listItems
+        const itemIndex = previousOrder.findIndex(listItem => listItem.id === item.id)
+        const neighborIndex = itemIndex + direction
+        if (itemIndex < 0 || neighborIndex < 0 || neighborIndex >= previousOrder.length) return
 
-        const prevItem = reorderableItems[itemIndex - 1]
-        if (!prevItem) return
+        const neighbor = previousOrder[neighborIndex]
+        if (!neighbor) return
+
+        // Add the position adjustment to the neighbors to keep the swapped order
+        // consistent even if legacy rows share the same position.
+        const nextOrder = [...previousOrder]
+        ;[nextOrder[itemIndex], nextOrder[neighborIndex]] = [nextOrder[neighborIndex], nextOrder[itemIndex]]
+        const itemPosition = item.position ?? itemIndex
+        const neighborPosition = neighbor.position ?? neighborIndex
+        const resolvedItemPosition = itemPosition === neighborPosition ? itemIndex : itemPosition
+        const resolvedNeighborPosition = itemPosition === neighborPosition ? neighborIndex : neighborPosition
 
         setReordering(item.id)
+        setListItems(nextOrder)
+        void cacheService.set(`list_items:${selectedList.id}`, selectedList.id, nextOrder, 5 * 60 * 1000)
+
         try {
-            await swapListItems(selectedList.id, item.id, prevItem.id)
-            // Invalidate cache
-            const cacheKey = `list_items:${selectedList.id}`
-            await cacheService.clearPattern(cacheKey)
-            await fetchListItems(selectedList.id)
-            // Refresh library store
-            await libraryStore.initialize()
+            await swapListItems(
+                selectedList.id,
+                item.id,
+                neighbor.id,
+                resolvedItemPosition,
+                resolvedNeighborPosition,
+            )
         } catch (error) {
-            console.error('Failed to move list item up:', error)
+            console.error('Failed to reorder list item:', error)
+            setListItems(previousOrder)
+            void cacheService.set(`list_items:${selectedList.id}`, selectedList.id, previousOrder, 5 * 60 * 1000)
             alert('Could not reorder this item. Please try again.')
         } finally {
             setReordering(null)
         }
-    }, [selectedList, listItems, watchedListItems, reordering, fetchListItems, libraryStore])
+    }, [selectedList, listItems, reordering])
 
-    const handleMoveDown = useCallback(async (item: ListItem) => {
-        if (!selectedList || reordering) return
-        const reorderableItems = listItems.filter(listItem => !watchedListItems.has(listItem.tmdb_id))
-        const itemIndex = reorderableItems.findIndex(listItem => listItem.id === item.id)
-        if (itemIndex < 0 || itemIndex >= reorderableItems.length - 1) return
-
-        const nextItem = reorderableItems[itemIndex + 1]
-        if (!nextItem) return
-
-        setReordering(item.id)
-        try {
-            await swapListItems(selectedList.id, item.id, nextItem.id)
-            // Invalidate cache
-            const cacheKey = `list_items:${selectedList.id}`
-            await cacheService.clearPattern(cacheKey)
-            await fetchListItems(selectedList.id)
-            // Refresh library store
-            await libraryStore.initialize()
-        } catch (error) {
-            console.error('Failed to move list item down:', error)
-            alert('Could not reorder this item. Please try again.')
-        } finally {
-            setReordering(null)
-        }
-    }, [selectedList, listItems, watchedListItems, reordering, fetchListItems, libraryStore])
+    const handleMoveUp = useCallback((item: ListItem) => moveListItem(item, -1), [moveListItem])
+    const handleMoveDown = useCallback((item: ListItem) => moveListItem(item, 1), [moveListItem])
 
     // Filter the current user's lists based on the global search.
     const filteredLists = useMemo(() => {

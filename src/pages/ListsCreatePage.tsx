@@ -99,30 +99,33 @@ const ListsCreatePage: React.FC = () => {
                             maxLength={2500}
                         />
                     </div>
-                    <div className="form-group">
-                        <label className="checkbox-label">
-                            <input
-                                type="checkbox"
-                                checked={isPublic}
-                                onChange={(e) => setIsPublic(e.target.checked)}
-                            />
-                            <span>Make this list public</span>
-                        </label>
-                    </div>
-                    <div className="lists-page__form-actions">
-                        <button
-                            className="lists-page__action-btn"
-                            onClick={() => navigate('/Lists')}
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            className="lists-page__action-btn lists-page__action-btn--primary"
-                            onClick={handleCreate}
-                            disabled={saving}
-                        >
-                            {saving ? 'Creating...' : 'Create List'}
-                        </button>
+                    <div className="lists-page__form-options lists-page__form-options--new">
+                        <div className="form-group lists-page__public-option">
+                            <label className="checkbox-label">
+                                <input
+                                    type="checkbox"
+                                    checked={isPublic}
+                                    onChange={(e) => setIsPublic(e.target.checked)}
+                                    aria-label="Make this list public"
+                                />
+                                <span>Public</span>
+                            </label>
+                        </div>
+                        <div className="lists-page__form-actions">
+                            <button
+                                className="lists-page__action-btn lists-page__action-btn--cancel"
+                                onClick={() => navigate('/Lists')}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                className="lists-page__action-btn lists-page__action-btn--primary"
+                                onClick={handleCreate}
+                                disabled={saving}
+                            >
+                                {saving ? 'Creating...' : 'Create'}
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -182,7 +185,7 @@ const ListsCreatePage: React.FC = () => {
                                 // This fires continuously during scrolling (unlike endReached which only fires on mobile when finger lifts)
                                 const { endIndex } = range
                                 const totalItems = filteredBrowseResults.length
-                                const threshold = isMobile ? 15 : 20 // Load more when within 15-20 items of the end
+                                const threshold = isMobile ? 5 : 10 // Prefetch only when close to the end
                                 
                                 if (endIndex >= totalItems - threshold && hasMore && !isFetchingRef.current) {
                                     fetchBrowseData(browsePage + 1)

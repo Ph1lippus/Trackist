@@ -9,6 +9,7 @@ import { deleteList } from '../services/profileService'
 import { useMobile } from '../contexts/useMobile'
 import { useSearch } from '../hooks/useSearch'
 import type { TMDBResult } from '../types'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 
 // Memoized item renderer to prevent re-mounts during scroll
 const BrowseCard = memo(({ item, onAdd }: { 
@@ -59,7 +60,6 @@ const ListsEditPage: React.FC = () => {
         isWatchOperation,
         showDeleteModal,
         pendingDeleteItem,
-        filteredListItems,
         filteredBrowseResults,
         Footer,
         handleSave,
@@ -131,8 +131,9 @@ const ListsEditPage: React.FC = () => {
                                     type="checkbox"
                                     checked={isPublic}
                                     onChange={(e) => setIsPublic(e.target.checked)}
+                                    aria-label="Make this list public"
                                 />
-                                <span>Make this list public</span>
+                                <span>Public</span>
                             </label>
                         </div>
                         <div className="lists-page__form-actions">
@@ -148,7 +149,7 @@ const ListsEditPage: React.FC = () => {
                                         }
                                     }}
                                 >
-                                    Delete List
+                                    Delete
                                 </button>
                             )}
                             <button
@@ -156,7 +157,7 @@ const ListsEditPage: React.FC = () => {
                                 onClick={handleSave}
                                 disabled={saving}
                             >
-                                {saving ? 'Saving...' : (isNewList ? 'Create List' : 'Save Changes')}
+                                {saving ? (isNewList ? 'Creating...' : 'Saving...') : (isNewList ? 'Create' : 'Save')}
                             </button>
                         </div>
                     </div>
@@ -168,32 +169,32 @@ const ListsEditPage: React.FC = () => {
                         <h2>Your picks <span>({listItems.length})</span></h2>
                     </div>
 
-                    {filteredListItems.length === 0 ? (
+                    {listItems.length === 0 ? (
                         <div className="lists-page__empty-state">
                             <i className="fa-solid fa-film"></i>
                             <p>This list is empty. Use the search bar to find content to add!</p>
                         </div>
                     ) : (
                         <div className="lists-page__items-grid">
-                            {filteredListItems.map((item) => (
+                            {listItems.map((item, itemIndex) => (
                                 <div key={item.id} className="lists-page__item-wrapper">
                                     {selectedList && !item.id.startsWith('draft-') && (
                                         <div className="lists-page__reorder-controls">
                                             <button
                                                 className="lists-page__reorder-btn"
                                                 onClick={() => handleMoveUp(item)}
-                                                disabled={filteredListItems.indexOf(item) === 0 || reordering === item.id}
+                                                disabled={itemIndex === 0 || reordering === item.id}
                                                 title="Move up"
                                             >
-                                                <i className="fa-solid fa-arrow-up"></i>
+                                                <ArrowUp size={18} strokeWidth={2} />
                                             </button>
                                             <button
                                                 className="lists-page__reorder-btn"
                                                 onClick={() => handleMoveDown(item)}
-                                                disabled={filteredListItems.indexOf(item) === filteredListItems.length - 1 || reordering === item.id}
+                                                disabled={itemIndex === listItems.length - 1 || reordering === item.id}
                                                 title="Move down"
                                             >
-                                                <i className="fa-solid fa-arrow-down"></i>
+                                                <ArrowDown size={18} strokeWidth={2} />
                                             </button>
                                         </div>
                                     )}
@@ -286,7 +287,7 @@ const ListsEditPage: React.FC = () => {
                                 // This fires continuously during scrolling (unlike endReached which only fires on mobile when finger lifts)
                                 const { endIndex } = range
                                 const totalItems = filteredBrowseResults.length
-                                const threshold = isMobile ? 15 : 20 // Load more when within 15-20 items of the end
+                                const threshold = isMobile ? 5 : 10 // Prefetch only when close to the end
                                 
                                 if (endIndex >= totalItems - threshold && hasMore && !isFetchingRef.current) {
                                     fetchBrowseData(browsePage + 1)

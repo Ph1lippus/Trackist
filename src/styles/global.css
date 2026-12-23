@@ -233,9 +233,9 @@
     }
 
     .media-card__icon-btn {
-        font-size: 0.7rem !important;
-        width: 20px !important;
-        height: 20px !important;
+        font-size: 1rem !important;
+        width: 32px !important;
+        height: 32px !important;
     }
     .lists-page__card{
         padding: 0.5rem !important;
@@ -2771,7 +2771,7 @@ html.native-app *::-webkit-scrollbar {
 }
 .detail-page__content {
     position: relative;
-    padding: 0rem 0rem 0rem 4rem;
+    padding: 0rem 4rem 0rem 4rem;
 }
 .detail-page__content--split {
     height: calc(100vh - 3.5rem);
@@ -4725,7 +4725,7 @@ html.native-app *::-webkit-scrollbar {
         text-align: center;
     }
     .detail-page__cast-list {
-        grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     }
 }
 
@@ -6290,10 +6290,6 @@ button:focus-visible {
     margin: 2rem 0 0;
 }
 
-.lists-page__grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
-    gap: 1.25rem;
-}
 
 .lists-page__card {
     grid-template-columns: minmax(125px, 36%) minmax(0, 1fr);
@@ -6301,7 +6297,7 @@ button:focus-visible {
     padding: 0;
     border-radius: 20px;
     overflow: hidden;
-    background: linear-gradient(130deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+    background: rgba(255, 255, 255, 0.020);
 }
 
 .lists-page__card-poster {
@@ -7020,26 +7016,24 @@ button:focus-visible {
     transform: scale(1.1);
 }
 
-.media-card__list-icon {
+.media-card__list-icon,
+.media-card__icon-btn {
     position: absolute;
     top: 0.5rem;
     right: 0.5rem;
-    background: transparent;
+    background: rgb(0 0 0 / 35%);
     border: none;
-    color: #fff;
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
+    color: var(--color-platinum);
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: background-color 0.2s ease, transform 0.15s ease;
-}
-
-.media-card__list-icon:hover {
-    color: var(--color-primary);
-    
+    transition: color 0.2s ease, transform 0.15s ease;
+    font-size: 1rem;
 }
 
 .lists-page--split .media-card__list-icon,
@@ -7087,30 +7081,12 @@ button:focus-visible {
         transform: none !important;
     }
 
-    .media-card__icon-btn:hover,
     .media-card__body h3:hover {
         color: var(--color-platinum);
     }
 }
 
-.media-card__icon-btn {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-    background: #00000060;
-    border: none;
-    color: var(--color-platinum);
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: color 0.2s ease, transform 0.15s ease;
-    font-size: 1rem;
-}
-
+.media-card__list-icon:hover,
 .media-card__icon-btn:hover {
     color: var(--color-primary);
 }
@@ -12672,9 +12648,8 @@ html.native-app .detail-overlay__scroll--person {
     width: 28px;
     height: 28px;
     padding: 0;
-    border: 1px solid rgba(133, 138, 227, 0.3);
-    background: rgba(5, 5, 5, 0.9);
-    border: 1px solid rgba(133, 138, 227, 0.3);
+    border: transparent;
+    background: rgb(0 0 0 / 35%);
     color: var(--color-primary);
     border-radius: 6px;
     cursor: pointer;
@@ -12693,7 +12668,7 @@ html.native-app .detail-overlay__scroll--person {
 }
 
 .lists-page__reorder-btn:disabled {
-    opacity: 0.3;
+    opacity: 0;
     cursor: not-allowed;
 }
 
@@ -14926,9 +14901,9 @@ html.native-app .detail-overlay__scroll--person {
 .lists-page__reorder-btn {
     width: 32px;
     height: 32px;
-    border: 1px solid rgba(255, 255, 255, 0.24);
+    border: transparent;
     border-radius: 50%;
-    background: rgba(12, 13, 20, 0.88);
+    background: rgb(0 0 0 / 35%);
     color: #fff;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
@@ -15609,7 +15584,7 @@ html.native-app .detail-overlay__scroll--person {
 
     .lists-page__grid .lists-page__card {
         display: grid;
-        grid-template-columns: 140px minmax(0, 1fr);
+        grid-template-columns: 180px minmax(0, 1fr);
         min-height: 174px;
         overflow: hidden;
         width: 100%;
@@ -15692,4 +15667,301 @@ html.native-app .detail-overlay__scroll--person {
         gap: 0.5rem;
         padding: 0;
     }
+}
+
+/* ===== LIST DETAIL VIEW: PROFILE-STYLE TABS, WATCHED PROGRESS & PHONE TYPE ===== */
+.lists-page--view .lists-page__hero-list .lists-page__view-meta {
+    margin-bottom: 0.85rem;
+}
+
+.lists-page--view .profile-tabs.lists-page__profile-tabs {
+    justify-content: center;
+    gap: 1.5rem;
+    padding: 0 2rem;
+    margin-bottom: 0.5rem;
+}
+
+.profile-empty p {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.45);
+    font-size: 0.9rem;
+}
+
+/* Phone: mirror the Movie/TV Detail overview (0.9rem, centered, 1rem sides). */
+@media (max-width: 768px) {
+    .lists-page--view .profile-tabs.lists-page__profile-tabs {
+        justify-content: space-around;
+        gap: 0;
+    }
+
+    .lists-page--view .lists-page__hero-list {
+        text-align: center;
+    }
+
+    .lists-page--view .lists-page__hero-list h1 {
+        padding-inline: 1.5rem;
+        overflow-wrap: break-word;
+    }
+
+    .lists-page--view .lists-page__hero-list .lists-page__view-description {
+        padding-inline: 1rem;
+        color: rgba(255, 255, 255, 0.9);
+        font-size: 0.9rem !important;
+        line-height: 1.7;
+        text-align: center;
+    }
+
+    .lists-page--view .lists-page__view-meta {
+        justify-content: center;
+    }
+}
+
+/* Phone: mirror the Movie/TV Detail title (3.5rem Georgia serif, centered). */
+@media (max-width: 480px) {
+    .lists-page--view .lists-page__hero-list h1 {
+        margin: 0 auto;
+        color: #ffffff;
+        font-family: Georgia, serif;
+        font-weight: 500;
+        font-size: 2.5rem !important;
+        line-height: 1.2;
+        letter-spacing: 2px;
+        text-align: -webkit-center;
+        padding-inline: 1.5rem;
+        margin-bottom: 0.5rem;
+    }
+}
+
+/* Keep list editing controls comfortable to use on phones. */
+@media (max-width: 480px) {
+    .lists-page--split {
+        padding-right: 0.5rem;
+        padding-left: 0.5rem;
+    }
+
+    .lists-page--split .discover-grid,
+    .lists-page--split .lists-page__items-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+        padding-right: 0;
+        padding-left: 0;
+    }
+
+    .lists-page--split .lists-page__form-actions,
+    .lists-page--split .lists-page__form-options .lists-page__form-actions {
+        width: 100%;
+        flex: 1 1 100%;
+    }
+
+    .lists-page--split .lists-page__form-actions .lists-page__action-btn {
+        width: 100%;
+        min-width: 0;
+        flex: 1 1 0;
+    }
+
+    .lists-page--split .lists-page__reorder-btn {
+        width: 44px !important;
+        height: 44px !important;
+        min-width: 44px;
+        font-size: 1rem !important;
+    }
+
+    .lists-page--split .lists-page__reorder-controls {
+        top: auto;
+        right: 0.3rem;
+        bottom: 0.2rem;
+        left: auto;
+        flex-direction: column;
+        gap: 0.15rem;
+    }
+}
+
+.lists-page--split .lists-page__form .form-group input[type="text"],
+.lists-page--split .lists-page__form .form-group textarea {
+    border: 0;
+    border-radius: 25px;
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow: none;
+}
+
+.lists-page--split .lists-page__form .form-group input[type="text"]:focus,
+.lists-page--split .lists-page__form .form-group textarea:focus {
+    border: 0;
+    background: rgba(255, 255, 255, 0.085);
+    box-shadow: none;
+}
+
+.lists-page--split .lists-page__form .form-group textarea {
+    min-height: 180px;
+    border-radius: 25px;
+}
+
+.lists-page--split .lists-page__search .navbar-search-input,
+.lists-page--split .lists-page__search .navbar-search-input:focus {
+    border: 0;
+    border-radius: 25px;
+}
+
+.lists-page__card-meta strong {
+    color: rgba(255, 255, 255, 0.94);
+}
+
+.lists-page__card {
+    position: relative;
+}
+
+.lists-page__card-progress {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.11);
+}
+
+.lists-page__card-progress span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #68ffae;
+}
+
+.lists-page__public-section .lists-page__overview-header--public {
+    margin-top: 0;
+}
+
+.lists-page__overview-header--public h2 {
+    margin: 0;
+    color: var(--color-platinum);
+    font-size: clamp(1.7rem, 3vw, 2.2rem);
+    letter-spacing: 0.01em;
+}
+
+.lists-page__user-section {
+    margin-top: 2.5rem;
+}
+
+.lists-page__pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    margin: 1.5rem auto 0;
+}
+
+.lists-page__pagination-btn {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0 0.85rem;
+    border: 0;
+    border-radius: 25px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--color-platinum);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.lists-page__pagination-btn:hover:not(:disabled) {
+    background: rgba(133, 138, 227, 0.18);
+    color: var(--color-primary);
+}
+
+.lists-page__pagination-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.lists-page__pagination-info {
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.82rem;
+    white-space: nowrap;
+}
+
+.lists-page--split .lists-page__form-options {
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+}
+
+.lists-page--split .lists-page__form-options .lists-page__public-option {
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.lists-page--split .lists-page__form-options .checkbox-label {
+    height: 44px;
+    gap: 0.45rem;
+    padding: 0 0.7rem;
+    border: 0;
+    border-radius: 25px;
+    background: rgba(255, 255, 255, 0.07);
+    font-size: 0.82rem;
+    white-space: nowrap;
+}
+
+.lists-page--split .lists-page__form-options .lists-page__form-actions {
+    display: flex;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    gap: 0.4rem;
+    margin: 0;
+}
+
+.lists-page--split .lists-page__form-options .lists-page__action-btn {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding-inline: 0.45rem;
+    font-size: 0.82rem;
+    white-space: nowrap;
+}
+
+.lists-page__action-btn--danger,
+.lists-page__action-btn--cancel {
+    border: 0;
+    border-radius: 25px;
+    background: rgba(255, 77, 109, 0.12);
+    color: #ff4d6d;
+}
+
+.lists-page__action-btn--danger:hover,
+.lists-page__action-btn--cancel:hover {
+    background: rgba(255, 77, 109, 0.22);
+    color: #ff4d6d;
+}
+
+.lists-page--split .media-card__icon-btn,
+.lists-page--split .media-card__list-icon,
+.lists-page--view .media-card__icon-btn {
+    color: #fff;
+}
+
+.lists-page--split .lists-page__reorder-btn {
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 35%) !important;
+    color: #fff;
+    font-size: 1rem !important;
+    transform: none;
+}
+
+.lists-page--split .media-card__icon-btn:hover,
+.lists-page--split .media-card__list-icon:hover,
+.lists-page--view .media-card__icon-btn:hover,
+.lists-page--split .lists-page__reorder-btn:hover:not(:disabled) {
+    color: var(--color-primary);
+}
+
+.lists-page--split .lists-page__reorder-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.0);
+    transform: none;
 }
