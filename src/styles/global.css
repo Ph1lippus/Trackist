@@ -29,6 +29,7 @@
     }
     .profile-hero__bio {
         font-size: 0.7rem !important;
+        display: none;
     }
     .profile-hero__name {
         display: none !important;
@@ -6707,7 +6708,7 @@ button:focus-visible {
     }
 
     .statistics-page {
-        padding: 0.75rem 0.75rem 6rem;
+        padding: 0.5rem;
     }
 }
 
@@ -7527,12 +7528,7 @@ html.native-app .detail-overlay .detail-page--person.detail-page--no-scroll {
 html.native-app .detail-overlay__scroll--person {
     top: 0;
 }
-@media (max-width: 768px) {
-    .detail-overlay .detail-page--person.detail-page--no-scroll,
-    html.native-app .detail-overlay .detail-page--person.detail-page--no-scroll {
-        padding-top: var(--navbar-height);
-    }
-}
+
 
 /* A person layer has no backdrop image, so the loading curtain's flat dark
    fill (which lacks the app's starfield texture) made the strip behind the
@@ -10244,7 +10240,7 @@ html.native-app .detail-overlay__scroll--person {
     flex-wrap: wrap;
     margin-top: 0.25rem;
     width: 100%;
-    padding: 0rem 1rem;
+    padding: 0rem 0.5rem;
 }
 
 .profile-btn {
@@ -10253,7 +10249,7 @@ html.native-app .detail-overlay__scroll--person {
     display: inline-flex;
     align-items: center;
     padding: 0 1.2rem;
-    border-radius: 12px;
+    border-radius: 50px;
     font-size: 0.9rem;
     font-weight: 700;
     letter-spacing: 0.01em;
@@ -10982,8 +10978,8 @@ html.native-app .detail-overlay__scroll--person {
 
 .settings-field__input {
     background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
+    border: transparent;
+    border-radius: 25px;
     padding: 0.7rem 1rem;
     color: #fff;
     font-size: 0.9rem;
@@ -15556,8 +15552,8 @@ html.native-app .detail-overlay__scroll--person {
 
 @media (max-width: 420px) {
     .profile-list-card {
-        grid-template-columns: 88px minmax(0, 1fr);
-        min-height: 156px;
+        grid-template-columns: 140px minmax(0, 1fr);
+        min-height: 200px;
     }
 
     .profile-list-card__poster img {
@@ -15643,8 +15639,8 @@ html.native-app .detail-overlay__scroll--person {
 
 @media (max-width: 420px) {
     .lists-page__grid .lists-page__card {
-        grid-template-columns: 88px minmax(0, 1fr);
-        min-height: 156px;
+        grid-template-columns: 170px minmax(0, 1fr);
+        min-height: 200px;
     }
 
     .lists-page__grid .lists-page__card-poster,

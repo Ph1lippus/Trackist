@@ -8,29 +8,30 @@ import { useMobile } from '../contexts/useMobile'
 import type { BaseSearchResult, SearchResultsByKind } from '../types/search'
 
 const SECTION_LABELS: Record<keyof SearchResultsByKind, string> = {
+    users: 'Users',
     movies: 'Movies',
     tv: 'TV Shows',
     people: 'People',
-    users: 'Users',
     lists: 'Lists',
 }
 
 type FilterTab = 'all' | 'lists' | 'movies' | 'tv' | 'people' | 'users'
 
-const TABS: Array<{ value: FilterTab; label: string }> = [
-    { value: 'all', label: 'All' },
-    { value: 'lists', label: 'Lists' },
-    { value: 'movies', label: 'Movies' },
-    { value: 'tv', label: 'TV Shows' },
-    { value: 'people', label: 'People' },
-    { value: 'users', label: 'Users' },
-]
+// const TABS: Array<{ value: FilterTab; label: string }> = [
+//     { value: 'all', label: 'All' },
+//     { value: 'lists', label: 'Lists' },
+//     { value: 'movies', label: 'Movies' },
+//     { value: 'tv', label: 'TV Shows' },
+//     { value: 'people', label: 'People' },
+//     { value: 'users', label: 'Users' },
+// ]
 
 const Search: React.FC = () => {
     const navigate = useNavigate()
     usePageTitle('Search')
     const { isMobile } = useMobile()
-    const [activeTab, setActiveTab] = useState<FilterTab>('all')
+    // const [activeTab, setActiveTab] = useState<FilterTab>('all')
+    const [activeTab] = useState<FilterTab>('all')
     const {
         groupedResults,
         isLoading,
@@ -61,18 +62,20 @@ const Search: React.FC = () => {
     }
 
     // Sections shown based on the active filter tab
+    // Sections shown based on the active filter tab
     const visibleSections: Array<keyof SearchResultsByKind> =
-        activeTab === 'all'
-            ? ['lists', 'movies', 'tv', 'people', 'users']
-            : activeTab === 'lists'
-                ? ['lists']
-                : activeTab === 'movies'
-                    ? ['movies']
-                    : activeTab === 'tv'
-                        ? ['tv']
-                        : activeTab === 'people'
-                            ? ['people']
-                            : ['users']
+    activeTab === 'all'
+        ? ['users', 'lists', 'movies', 'tv', 'people']
+        : activeTab === 'lists'
+        ? ['lists']
+        : activeTab === 'movies'
+            ? ['movies']
+            : activeTab === 'tv'
+            ? ['tv']
+            : activeTab === 'people'
+                ? ['people']
+                : ['users']
+
 
     const hasResults = visibleSections.some((s) => groupedResults[s].length > 0)
 
@@ -102,7 +105,7 @@ const Search: React.FC = () => {
     return (
         <section className="dashboard-page search-page">
             <div className="dashboard-shell search-shell">
-                <div className="search-page__toolbar">
+                {/* <div className="search-page__toolbar">
                     <div className="search-page__tabs" role="tablist" aria-label="Search filter">
                         {TABS.map((tab) => (
                             <button
@@ -116,12 +119,12 @@ const Search: React.FC = () => {
                             </button>
                         ))}
                     </div>
-                </div>
+                </div> */}
 
                 <div className="search-page__body">
                     {isLoading && !hasResults && (
                         <div className="search-page__state">
-                            <div className="discover-spinner" />
+                            {/* <div className="discover-spinner" /> */}
                             <p>Searching…</p>
                         </div>  
                     )}
