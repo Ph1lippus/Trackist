@@ -1,67 +1,52 @@
 # Trackist
 
-Track your movies and TV shows — all in one place. A modern, privacy-focused watchlist app built with React, TypeScript, and Supabase.
+Trackist is a modern watchlist app for tracking movies and TV shows in one place. It is built with React, TypeScript, and Supabase, with a focus on fast everyday tracking, privacy-conscious account controls, and a polished desktop/mobile experience.
 
 **This product uses the TMDB API but is not endorsed or certified by TMDB.**
 
 ## Features
 
-- **User Authentication** — Secure sign-up, password and Google login, password recovery, manual Google account linking, and optional TOTP two-factor authentication via Supabase Auth.
-- **Search** — Discover movies and TV shows by title, plus browse cast and crew details.
-- **Watchlists** — Personal lists with public/private sharing. Mark shows/movies as planning, watching, completed, or caught up.
-- **Episode Tracking** — For TV shows, mark individual episodes as watched, unwatch them, and see your progress at a glance.
-- **Rewatch History** — Use the **Rewatch All Episodes** icon on a finished TV show's detail page to log every previously watched episode in one operation, without overwriting existing episode progress. Movie and individual episode rewatches can also be logged and removed from Statistics.
-- **Statistics** — Expanded insights into your watch history, including rewatch activity, runtime totals, status breakdowns, and completion rates.
-- **Responsive Design** — Dedicated mobile UI for on-the-go tracking, with a native-app-like experience.
-- **Native App** — Built with Capacitor for iOS and Android.
-- **Addon Integration** — Open episodes directly in Stremio or other media players via deep links.
-- **Progressive Episode Discovery** — Automatically detects when shows have new episodes and marks them as "watching" so you always know what to continue next.
-- **Push Notifications** — Native and web push notifications for new episodes, seasons, and movie releases (theatrical and digital).
+- **Authentication & account security** — Email/password sign-up and login, Google sign-in, password recovery, manual Google account linking/unlinking, optional TOTP two-factor authentication, session management, and account deletion flows.
+- **Discover movies & TV shows** — Search TMDB-powered titles and browse cast/crew details.
+- **Personal watchlists** — Track titles as planning, watching, completed, or caught up. Watchlists can be private or shared publicly.
+- **Episode tracking for TV** — Mark individual episodes as watched/unwatched and track season/show progress.
+- **Rewatch tracking** — Log rewatches without losing your original progress:
+  - **Movies:** log a movie rewatch from the movie detail page.
+  - **TV episodes:** log an individual episode replay from the episode list.
+  - **Finished TV shows:** use **Rewatch All Episodes** on a completed/caught-up TV show to record a full-show rewatch and log every previously watched episode in one action.
+  - Rewatch counts are shown in the UI, and individual rewatch entries can be removed from **Statistics** if you logged one by mistake.
+- **Statistics** — View watch history insights including totals, runtime, status breakdowns, completion rates, and rewatch activity (movie rewatches, episode replays, completed TV rewatches, rewatched titles, and recent rewatch history).
+- **Lists & profiles** — Create custom lists, follow users/lists, and view profile/watch activity.
+- **Notifications** — Web and native push notifications for new episodes, new seasons, and movie releases (theatrical/digital), with configurable preferences.
+- **Progressive episode discovery** — Detects newly available episodes and helps surface shows you should continue watching.
+- **Responsive web + native app** — Responsive web UI plus Capacitor-based Android/iOS app support.
+- **Addon integration** — Open episodes in Stremio or other supported media-player deep links.
 
 ## Screenshots
 
-### Desktop
-
-| Discover | TV Show Detail | Movie Detail |
-| --- | --- | --- |
-| ![Discover](https://track1st.vercel.app/og-image.png) | 
-  ![TV Show Detail](https://track1st.vercel.app/og-image.png) | 
-  ![Movie Detail](https://track1st.vercel.app/og-image.png) |
-
-### Mobile
-
-| Discover | TV Show Detail | Movie Detail |
-| --- | --- | --- | 
-  ![Discover Mobile](https://track1st.vercel.app/og-image.png) |
-  ![TV Show Mobile](https://track1st.vercel.app/og-image.png) | 
-  ![TV Show Detail Mobile](https://track1st.vercel.app/og-image.png) |
-  ![Movie Detail Mobile](https://track1st.vercel.app/og-image.png) |
-
-
-### Mobile
-
+![Trackist preview](https://track1st.vercel.app/og-image.png)
 
 ## Tech Stack
 
 | Layer | Technology |
 | --- | --- |
-| **Frontend** | React 19, TypeScript, Vite, React Router v7, Zustand (state management) |
-| **UI** | Bootstrap 5, Font Awesome, custom CSS (9,500+ lines) |
-| **Backend & Database** | Supabase (PostgreSQL, Auth, Realtime) |
-| **APIs** | [TMDB](https://www.themoviedb.org/documentation/api) (movies/TV data) |
-| **Performance** | React Virtuoso (virtualized lists), SWR-style caching with 6-hour TTL |
-| **Deployment** | Vercel (with Speed Insights & Analytics) |
-| **Native** | Capacitor (iOS and Android builds) |
+| **Frontend** | React 19, TypeScript, Vite, React Router 7, Zustand |
+| **UI** | Bootstrap 5, Font Awesome, Lucide React, custom CSS |
+| **Backend & Database** | Supabase (PostgreSQL, Auth, Realtime, Edge Functions, Vault, pg_cron) |
+| **Data APIs** | [TMDB](https://www.themoviedb.org/documentation/api) for movie/TV metadata |
+| **Performance** | React Virtuoso for large lists, client-side caching with a 6-hour TTL |
+| **Deployment** | Vercel (Speed Insights & Analytics) |
+| **Native** | Capacitor (Android/iOS) |
 
 ## Getting Started
 
 ### Prerequisites
 
 - Node.js 20+
-- npm or yarn
+- npm
 - A [TMDB API key](https://www.themoviedb.org/settings/api) (free)
-- A [Supabase project](https://supabase.com/) with the database schema set up
-- Supabase CLI (`npm install -g supabase`)
+- A [Supabase project](https://supabase.com/)
+- [Supabase CLI](https://supabase.com/docs/guides/cli) (`npm install -g supabase`)
 
 ### Environment Variables
 
@@ -73,31 +58,26 @@ VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 VITE_TMDB_API_KEY=your_tmdb_api_key
 ```
 
+> `VITE_TMDB_API_KEY` is used for local/dev configuration where applicable. In production, TMDB requests are proxied through the `tmdb-proxy` Supabase Edge Function, which reads `TMDB_API_KEY` from server-side secrets.
+
 ### Database Setup
 
 1. Create a new Supabase project.
 2. Open the Supabase dashboard → **SQL Editor**.
-3. Run the schema from [`sql.sql`](sql.sql) to create all tables, policies, and indexes.
-4. Run the following migration SQLs in order to add notification enhancements, RLS policies, and helper tables:
+3. Run the base schema from [`sql.sql`](sql.sql).
+4. Run migration SQLs from [`supabase/migrations/`](supabase/migrations/) as needed for your project state. If you are setting up an existing environment incrementally, make sure the rewatch migrations are applied:
 
 ```sql
--- Notification enhancements (columns + indexes)
--- File: supabase/migrations/20260830_notification_enhancements.sql
-
--- Native push support
--- File: supabase/migrations/20260829_native_push.sql
-
--- Push subscriptions RLS policies
--- File: supabase/migrations/20260831_push_subscriptions_rls.sql
-
--- Notification check throttle
--- File: supabase/migrations/20260905_notification_check_throttle.sql
-
--- TMDB button profile flag
--- File: supabase/migrations/20260901_tmdb_button_profile_flag.sql
+-- Rewatch history/events
+-- supabase/migrations/20261221123000_rewatch_events.sql
+-- supabase/migrations/20261221225752_rewatch_events_controls.sql
+-- supabase/migrations/20261221230222_require_episode_before_tv_rewatch.sql
+-- supabase/migrations/20261222181100_bulk_tv_rewatch_episodes.sql
 ```
 
-5. Enable the `pg_cron` and `pg_net` extensions in the Supabase SQL Editor:
+Other important migrations in this repo include notification, push, throttle, profile, media-normalization, and notification-fix updates. Use the full `supabase/migrations/` directory as the source of truth for incremental schema changes.
+
+5. Enable required extensions in the Supabase SQL Editor:
 
 ```sql
 create extension if not exists pg_cron;
@@ -118,7 +98,7 @@ In **Authentication → URL Configuration**, add these redirect URLs:
 - `http://localhost:5173/Settings/security`
 - `http://localhost:3000/Settings/security`
 
-Also add the Android app's callback. It is only needed by the web-hosted build and by builds updated mid-round-trip, but harmless to keep:
+Also add the Android app callback (needed by web-hosted builds and mid-round-trip updates; harmless to keep):
 
 - `com.track1st.app://auth/callback`
 
@@ -126,13 +106,13 @@ This must stay in sync with `nativeAuthCallbackUrl` in `src/services/profileServ
 
 Enable the **Google** provider in **Authentication → Providers** and configure its Google OAuth client ID and secret. Users can link or unlink Google manually from **Settings → Security** while signed in.
 
-### Google sign-in on Android
+### Google Sign-In on Android
 
-Android does not use a browser round-trip. `@capgo/capacitor-social-login` calls **Google Credential Manager**, which shows the account picker already built into the phone, and hands Supabase the resulting ID token via `signInWithIdToken`. There is no redirect to lose, so nothing depends on a deep link returning to the app. The web build keeps the normal OAuth redirect.
+Android does not use a browser round-trip. `@capgo/capacitor-social-login` uses **Google Credential Manager** (the native account picker) and passes the resulting ID token to Supabase via `signInWithIdToken`. The web build keeps the normal OAuth redirect flow.
 
-`MainActivity` must implement `ModifiedMainActivityForSocialLoginPlugin`. The plugin rejects any call that passes explicit `scopes` unless the activity implements this marker interface, because it needs the activity result to complete the scope grant. Without it, sign-in fails with *"You CANNOT use scopes without modifying the main activity"*. The interface method has an empty body by design; `npx cap sync` does not overwrite `MainActivity.java`, so the change survives rebuilds.
+`MainActivity` must implement `ModifiedMainActivityForSocialLoginPlugin`. The plugin rejects calls that pass explicit `scopes` unless the activity implements this marker interface. The interface method has an empty body by design; `npx cap sync` does not overwrite `MainActivity.java`.
 
-This needs **two** OAuth clients in the **same** Google Cloud project:
+This requires **two** OAuth clients in the **same** Google Cloud project:
 
 | Client type | Where it goes |
 | --- | --- |
@@ -146,49 +126,45 @@ keytool -list -v -keystore android/app/upload.keystore -storetype pkcs12 \
   -alias track1st -storepass "$TRACK1ST_KEYSTORE_PASSWORD" | grep SHA1
 ```
 
-Use the SHA-1 of the build you actually install — the release keystore, not the debug one, and Play App Signing's key if you ever ship through Play. Google rejects the combination with `[28444] Developer console is not set up correctly`, which the app translates into a message naming the cause. Console changes can take a few hours to propagate. `assetlinks.json` is **not** needed for this flow.
+Use the SHA-1 of the build you actually install (release keystore, or Play App Signing key if distributed through Play). Google rejects mismatches with `[28444] Developer console is not set up correctly`. Console changes can take a few hours to propagate.
 
-If the OAuth consent screen is in **Testing**, only accounts under **Audience → Test users** can sign in. Click **Publish app** to move it to **In production**, which is what a publicly distributed app needs. Set the audience to **External** first, or consumer `@gmail.com` accounts are blocked.
+If the OAuth consent screen is in **Testing**, only accounts listed under **Audience → Test users** can sign in. Publish the app for public use. This app only requests basic identity scopes (`openid`, `email`, `profile`), so publishing does not require sensitive-scope verification.
 
-This app requests only the basic identity scopes (`openid`, `email`, `profile`), so publishing needs **no verification review** and imposes **no 100-user cap** — both of those only apply to sensitive or restricted scopes. Until branding is verified, Google hides the app name and logo on the consent screen; sign-in still works. Until brand verification is submitted, the app can still be used, only the cosmetic branding differs.
+### Android App Links (Shared Links Opening the App)
 
-### Android App Links (shared links opening the app)
+Shared `https://track1st.vercel.app/...` links open inside the Android app only when Android verifies the domain against the app signing certificate using `public/.well-known/assetlinks.json`.
 
-Shared `https://track1st.vercel.app/...` links only open inside the APK when Android can verify that domain against the certificate the app is signed with, using `public/.well-known/assetlinks.json`. The check runs once, at install time, and fails silently: a stale fingerprint does not break the build, it just sends every shared link to the browser.
-
-Read the fingerprint of the release signing key:
+Read the SHA-256 fingerprint of the release signing key:
 
 ```bash
 keytool -list -v -keystore android/app/upload.keystore -storetype pkcs12 \
   -alias track1st -storepass "$TRACK1ST_KEYSTORE_PASSWORD" | grep SHA256
 ```
 
-Add the result to `sha256_cert_fingerprints` in `public/.well-known/assetlinks.json` and redeploy. Keep the previous fingerprint in the list too, so installs signed with an earlier key keep working.
+Add the fingerprint to `sha256_cert_fingerprints` in `public/.well-known/assetlinks.json` and redeploy. Keep previous fingerprints if you need older installs to keep working.
 
-How quickly a fix reaches users depends on their Android version:
+Verification timing:
 
-- **Installing or updating the app** re-runs verification, so pushing a new build is enough to pick up the corrected file.
-- **Android 15 (API 35) and higher** also re-verify domains periodically in the background. The app targets SDK 36, so most devices recover on their own within days, though propagation can take up to seven days.
-- **Android 14 and lower** do not re-verify in the background; they pick up the corrected file on the next install or update.
+- Installing/updating the app re-runs verification.
+- Android 15+ (API 35+) can re-verify periodically in the background.
+- Android 14 and lower generally re-verify on install/update.
 
-To check or force it immediately over ADB instead of waiting:
+Useful ADB checks:
 
 ```bash
-# Per-domain verification state; anything other than "verified" is the answer
+# Per-domain verification state
 adb shell pm get-app-links com.track1st.app
 
-# Reset the cached state, then force re-verification (asynchronous)
+# Reset and force re-verification
 adb shell pm set-app-links --package com.track1st.app 0 all
 adb shell pm verify-app-links --re-verify com.track1st.app
 ```
 
-Verification runs asynchronously, so allow a minute before re-reading the state. A `1024` state means verification ran and failed, typically a fingerprint mismatch.
-
-The Android workflow enforces this: `scripts/verify-assetlinks-fingerprint.cjs` fails the build if the APK's signing fingerprint is not in `assetlinks.json`.
+The Android workflow enforces this check: `scripts/verify-assetlinks-fingerprint.cjs` fails the build if the APK signing fingerprint is missing from `assetlinks.json`.
 
 ### Edge Functions Setup
 
-Deploy all edge functions from the `supabase/functions/` directory using the Supabase CLI:
+Deploy edge functions from `supabase/functions/`:
 
 ```bash
 supabase functions deploy tmdb-proxy --project-ref <your-project-ref>
@@ -206,10 +182,9 @@ supabase functions deploy push-log --project-ref <your-project-ref>
 supabase functions deploy revoke-session --project-ref <your-project-ref>
 supabase functions deploy delete-account --project-ref <your-project-ref>
 supabase functions deploy verify-admin --project-ref <your-project-ref>
-supabase functions deploy delete-account --project-ref <your-project-ref>
 ```
 
-Set the required environment variables for edge functions:
+Set required edge function secrets:
 
 ```bash
 supabase secrets set TMDB_API_KEY=<your-tmdb-api-key> --project-ref <your-project-ref>
@@ -224,11 +199,11 @@ supabase secrets set VAPID_PRIVATE_KEY=<your-vapid-private-key> --project-ref <y
 
 ### Cron Jobs Setup
 
-The following scheduled jobs keep data fresh and send notifications. Each uses `pg_cron` to call the corresponding edge function via `pg_net`.
+The following scheduled jobs keep data fresh and send notifications. Each uses `pg_cron` to call the corresponding Edge Function via `pg_net`.
 
-**1. Notification sweep (every 15 minutes)**
+#### 1. Notification sweep (every 15 minutes)
 
-The sweep self-throttles per user (15 minutes between checks) and processes users least-recently-checked first within a per-invocation time budget, so running it every 15 minutes is safe and guarantees every due user gets served even when one sweep cannot check everyone:
+The sweep self-throttles per user (15 minutes between checks) and processes least-recently-checked users first.
 
 ```sql
 create extension if not exists pg_cron;
@@ -255,14 +230,14 @@ select cron.schedule(
 );
 ```
 
-If you previously created the hourly job (`notify-new-content-hourly` at `5 * * * *`), replace it with the 15-minute schedule above:
+If you previously created the hourly job (`notify-new-content-hourly` at `5 * * * *`), replace it:
 
 ```sql
 select cron.unschedule('notify-new-content-hourly');
 -- then run the cron.schedule(...) block above
 ```
 
-**2. Movie release sync (every 6 hours)**
+#### 2. Movie release sync (every 6 hours)
 
 ```sql
 create extension if not exists pg_cron;
@@ -289,7 +264,7 @@ select cron.schedule(
 );
 ```
 
-**3. Watch provider sync (daily at 3 AM)**
+#### 3. Watch provider sync (daily at 3 AM)
 
 ```sql
 create extension if not exists pg_cron;
@@ -318,7 +293,7 @@ select cron.schedule(
 
 ### Cron Secret Setup
 
-The cron jobs send an `x-cron-secret` header that must match the `cron_secret` stored in the Supabase Vault extension. To set it up:
+The cron jobs send an `x-cron-secret` header that must match the `cron_secret` stored in Supabase Vault.
 
 1. Set the Edge Function secret:
 
@@ -340,43 +315,30 @@ SELECT name FROM vault.secrets WHERE name = 'cron_secret';
 
 ### CI Secrets
 
-The Android workflow builds on every push to `main`. Credentials are read from
-GitHub Secrets and restored at build time, so none of them live in this
-repository.
+The Android workflow builds on every push to `main`. Credentials are read from GitHub Secrets and restored at build time.
 
 Add these under **Settings → Secrets and variables → Actions → New repository secret**:
 
 | Secret | How to obtain it |
 | --- | --- |
 | `VITE_SUPABASE_URL` | Supabase → Project Settings → Data API |
-| `VITE_SUPABASE_ANON_KEY` | Supabase → Project Settings → API Keys (the publishable key, `sb_publishable_...`) |
+| `VITE_SUPABASE_ANON_KEY` | Supabase → Project Settings → API Keys (publishable key, `sb_publishable_...`) |
 | `SUPABASE_URL` | Same URL as `VITE_SUPABASE_URL` (used by the Storage upload step) |
-| `SUPABASE_JWT_SECRET` | Supabase → Project Settings → API → JWT secret. The upload step signs a short-lived `service_role` JWT with it (`scripts/mint-service-token.cjs`), because the Storage API only accepts JWTs — the new-format `sb_secret_...` key is an opaque token it cannot parse. |
+| `SUPABASE_JWT_SECRET` | Supabase → Project Settings → API → JWT secret. Used to mint a short-lived `service_role` JWT for Storage upload. |
 | `VITE_HCAPTCHA_SITE_KEY` | hCaptcha dashboard |
 | `VITE_PUSH_VAPID_PUBLIC_KEY` | Supabase → Project Settings → API Keys → Web Push |
-| `VITE_GOOGLE_WEB_CLIENT_ID` | Google Cloud Console → Credentials → the **Web application** client ID (ends in `.apps.googleusercontent.com`). Public by design: it ships in the bundle and is the ID token audience for Android sign-in. |
+| `VITE_GOOGLE_WEB_CLIENT_ID` | Google Cloud Console → Credentials → the **Web application** client ID (`.apps.googleusercontent.com`) |
 | `ANDROID_KEYSTORE_BASE64` | `base64 -w0 android/app/upload.keystore` |
-| `ANDROID_KEYSTORE_PASSWORD` | The password protecting that keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | Password protecting that keystore |
 | `GOOGLE_SERVICES_JSON_B64` | `base64 -w0 android/app/google-services.json` |
 
 Notes:
 
-- The legacy `SUPABASE_SERVICE_ROLE_KEY` secret is no longer used by CI. The legacy keys cannot be rotated, so once they are disabled the JWT-secret minting above replaces them permanently.
-- The JWT secret can mint service_role tokens — treat it with the same care as the old service_role key and never expose it to the client bundle.
-
-Notes:
-
-- `VITE_TMDB_API_KEY` is deliberately **not** a CI secret. The browser never
-  talks to TMDB directly — all requests are proxied through the `tmdb-proxy`
-  edge function, which reads its key from the server-side `TMDB_API_KEY`
-  environment variable. A `VITE_` key would be inlined into the public client
-  bundle for nothing.
-- `android/app/upload.keystore` and `android/app/google-services.json` are
-  gitignored. The signing key is the credential that matters most here: anyone
-  holding it can sign an APK that Android accepts as an update to an already
-  installed copy of the app.
-- The build fails immediately, with a `::error::` naming the missing secret,
-  rather than producing an APK with blank configuration.
+- `VITE_TMDB_API_KEY` is intentionally **not** a CI secret. The browser does not call TMDB directly; requests go through the `tmdb-proxy` edge function.
+- `android/app/upload.keystore` and `android/app/google-services.json` are gitignored. The signing key is sensitive: anyone with it can sign APKs accepted as updates.
+- The legacy `SUPABASE_SERVICE_ROLE_KEY` secret is no longer used by CI. The JWT-secret minting flow replaces it.
+- The JWT secret can mint `service_role` tokens — treat it as highly sensitive and never expose it to client code.
+- The build fails early with a `::error::` naming missing secrets instead of producing a misconfigured APK.
 
 ### Local Development
 
@@ -388,14 +350,16 @@ cd trackist
 # 2. Install dependencies
 npm install
 
-# 3. Set up the Supabase database
-#    Run the SQL schema in sql.sql against your Supabase project
-#    (or use the Supabase dashboard SQL editor)
+# 3. Configure environment
+#    Create .env with the variables listed above
 
-# 4. Start the development server
+# 4. Set up Supabase
+#    Run sql.sql and required migrations in your Supabase project
+
+# 5. Start the development server
 npm run dev
 
-# 5. Open http://localhost:5173
+# 6. Open http://localhost:5173
 ```
 
 ## Available Scripts
@@ -403,52 +367,51 @@ npm run dev
 | Script | Description |
 | --- | --- |
 | `npm run dev` | Start the Vite development server |
-| `npm run build` | Build for production (includes TypeScript compilation) |
-| `npm run lint` | Run ESLint across the codebase |
+| `npm run build` | Type-check and build for production |
+| `npm run lint` | Run ESLint |
 | `npm run preview` | Preview the production build locally |
 
 ## Database Schema
 
-The project uses the following main tables in Supabase:
+Main tables used by the app include:
 
-- **`watchlist`** — Main table storing movies and TV shows with status, progress, and metadata.
-- **`watchlist_episodes`** — Stores individual watched episodes for TV shows, enabling per-episode tracking.
-- **`rewatch_events`** — Individual movie rewatch, TV episode replay, and completed TV rewatch records. Users can remove their own mistaken entries through a secure RPC.
-- **`profiles`** — User profile data (avatar, bio, preferences).
-- **`push_subscriptions`** — Push notification endpoints for web and native push.
-- **`notification_check_runs`** — Throttle tracking for notification cron runs.
-- **`user_follows`** / **`list_follows`** — Social follow relationships.
-- **`lists`** / **`list_items`** — Custom user-created lists.
-- **`user_sessions`** — Session tracking for security.
+- **`watchlist`** — Movies and TV shows in a user's library, including status/progress metadata.
+- **`watchlist_episodes`** — Watched episode records for TV progress tracking.
+- **`rewatch_events`** — Timestamped rewatch history for movie rewatches, TV episode replays, and completed TV-show rewatch events. Users can remove mistaken entries through a secure RPC.
+- **`profiles`** — User profile data and preferences.
+- **`push_subscriptions`** — Web/native push subscription endpoints.
+- **`notification_check_runs`** — Notification cron throttle/check tracking.
+- **`user_follows` / `list_follows`** — Social follow relationships.
+- **`lists` / `list_items`** — Custom user-created lists.
+- **`user_sessions`** — Session tracking.
 - **`user_mfa_backup_codes`** — MFA backup codes.
-- **`auth_audit_log`** — Authentication event logging.
-- **`blocked_ips`** — IP blocking for security.
+- **`auth_audit_log`** — Authentication/security event logging.
+- **`blocked_ips`** — IP blocking for abuse/security controls.
 
-The full schema is in [`sql.sql`](sql.sql).
+The base schema is in [`sql.sql`](sql.sql). Incremental changes live in [`supabase/migrations/`](supabase/migrations/).
 
 ## Key Architecture Decisions
 
-- **State Management**: Zustand (lightweight, no boilerplate) with selective state slicing for performance.
-- **Caching**: TMDB API responses are cached client-side with a 6-hour TTL to minimize API calls.
-- **Episode Tracking**: `current_episode` represents the episode number of the last watched episode in the current season (not a simple count), ensuring correct "next episode" calculations even with out-of-order viewing. The "Progress Fix" tool (`recalculateProgress`) reconciles discrepancies.
-- **Rewatch History**: Replays are stored as separate timestamped events; existing TV episode progress is not reset when a replay is logged.
-- **Mobile-First Card UI**: A dedicated mobile grid component provides an optimized touch experience with animated episode marking.
-- **Notifications**: Separate cron jobs handle episode/season notifications, movie release sync, and watch provider updates. Movie notifications distinguish between theatrical and digital releases with clear labels and provider info.
-- **Security**: Row Level Security (RLS) policies on all tables, MFA support, session management, and IP blocking.
+- **State management:** Zustand stores with selective state usage for predictable, lightweight state.
+- **Caching:** TMDB responses are cached client-side with a 6-hour TTL to reduce API calls.
+- **Episode progress model:** `current_episode` represents the last watched episode number in the current season (not just a count), which keeps "next episode" logic correct for out-of-order viewing. The progress fix/recalculation flow reconciles inconsistencies.
+- **Rewatch model:** Rewatches are stored as separate timestamped events (`rewatch_events`) instead of overwriting original watch progress. TV full-rewatch actions can log episode replay events in bulk and record a show-level rewatch event; users can delete mistaken rewatch entries from Statistics.
+- **Notifications:** Scheduled jobs handle new-content checks, movie release sync, and watch-provider sync. Movie notifications distinguish theatrical vs. digital releases.
+- **Security:** Supabase RLS policies, MFA support, session tracking, audit logging, and IP blocking controls.
 
 ## Contributing
 
-Contributions are welcome! Please:
+Contributions are welcome.
 
 1. Fork the repository
 2. Create a feature branch
 3. Make your changes
-4. Run `npm run lint` and `npm run build` to verify
-5. Submit a pull request
+4. Run `npm run lint` and `npm run build`
+5. Open a pull request
 
 ## License
 
-MIT — see [LICENSE](LICENSE) for details.
+MIT — see [LICENSE](LICENSE).
 
 ## Author
 
@@ -456,6 +419,6 @@ Philipp (Ph1lippus) — [GitHub](https://github.com/ph1lippus)
 
 ---
 
-This project is not affiliated with, endorsed by, or in any way connected to TMDB, Supabase, or Vercel beyond using their public APIs and services.
+This project is not affiliated with, endorsed by, or connected to TMDB, Supabase, or Vercel beyond using their public APIs and services.
 
-**TMDB attribution**: This product uses the TMDB API but is not endorsed or certified by TMDB. All movie and TV show data, images, and metadata displayed are sourced from [The Movie Database (TMDB)](https://www.themoviedb.org/).
+**TMDB attribution:** This product uses the TMDB API but is not endorsed or certified by TMDB. Movie and TV data/images/metadata are sourced from [The Movie Database (TMDB)](https://www.themoviedb.org/).
