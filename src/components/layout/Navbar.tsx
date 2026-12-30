@@ -63,6 +63,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentMonth, navigateMonth, canGoBack,
     const [showLogoutModal, setShowLogoutModal] = useState(false);
     const [batchLoading, setBatchLoading] = useState(false);
     const [mobileProfileTitle, setMobileProfileTitle] = useState<string>('Profile');
+    const [traktSyncing, setTraktSyncing] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const searchBoxRef = useRef<HTMLDivElement>(null);
@@ -342,17 +343,21 @@ const Navbar: React.FC<NavbarProps> = ({ currentMonth, navigateMonth, canGoBack,
     };
 
     const handleTraktSync = async () => {
-        closeMenu();
-        if (!user) return;
+        if (!user || traktSyncing) return;
+        setTraktSyncing(true);
         try {
             const conn = await getTraktConnection(user.id);
             if (!conn) {
+                closeMenu();
                 navigate('/Settings/trakt');
                 return;
             }
             await syncTraktForUser(user.id);
         } catch (err) {
             console.error('Trakt sync failed:', err);
+        } finally {
+            setTraktSyncing(false);
+            closeMenu();
         }
     };
 
@@ -898,8 +903,8 @@ const Navbar: React.FC<NavbarProps> = ({ currentMonth, navigateMonth, canGoBack,
                                  }}>
                                      Settings
                                  </button>
-                                 <button className="t-dropdown-item" onClick={() => { void handleTraktSync(); }}>
-                                     Sync with Trakt
+                                 <button className="t-dropdown-item" onClick={() => { void handleTraktSync(); }} disabled={traktSyncing}>
+                                     {traktSyncing ? <><Loader2 className="lucide-spin" size={14} strokeWidth={2.5} /> Syncing...</> : 'Sync with Trakt'}
                                  </button>
                                   <button className="t-dropdown-item" onClick={handleLogout}>
                                       Logout
