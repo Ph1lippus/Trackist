@@ -26,11 +26,23 @@ Track your movies and TV shows in one place. Trackist is a modern watchlist app 
 
 Click any screenshot to view it at full resolution.
 
+### Discover & details
+
 | | Desktop | Mobile |
 | :--- | :--- | :--- |
-| **Discover** | [![](DiscoverDesktop.png?v=2)](DiscoverDesktop.png?v=2) | [![](DiscoverPhone.png?v=2)](DiscoverPhone.png?v=2) |
-| **Movie Details** | [![](movieDetailDesktop.png?v=2)](movieDetailDesktop.png?v=2) | [![](movieDetailPhone.png?v=2)](movieDetailPhone.png?v=2) |
-| **TV Show Details** | [![](tvShowDetailDesktop.png?v=2)](tvShowDetailDesktop.png?v=2) | [![](tvShowDetailPhone.png?v=2)](tvShowDetailPhone.png?v=2) |
+| **Discover** | [![Discover on desktop](screenshots/DiscoverDesktop.png)](screenshots/DiscoverDesktop.png) | [![Discover on mobile](screenshots/DiscoverPhone.png)](screenshots/DiscoverPhone.png) |
+| **Movie Details** | [![Movie details on desktop](screenshots/movieDetailDesktop.png)](screenshots/movieDetailDesktop.png) | [![Movie details on mobile](screenshots/movieDetailPhone.png)](screenshots/movieDetailPhone.png) |
+| **TV Show Details** | [![TV show details on desktop](screenshots/tvShowDetailDesktop.png)](screenshots/tvShowDetailDesktop.png) | [![TV show details on mobile](screenshots/tvShowDetailPhone.png)](screenshots/tvShowDetailPhone.png) |
+
+### Calendar, lists, profile & settings
+
+| **Calendar** | **Lists** |
+| :--- | :--- |
+| [![Upcoming release calendar](screenshots/Callendar.png)](screenshots/Callendar.png) | [![Custom lists](screenshots/Lists.png)](screenshots/Lists.png) |
+
+| **Profile** | **Settings** |
+| :--- | :--- |
+| [![User profile](screenshots/Profile.png)](screenshots/Profile.png) | [![Notification settings](screenshots/settings.png)](screenshots/settings.png) |
 
 ## Tech Stack
 
