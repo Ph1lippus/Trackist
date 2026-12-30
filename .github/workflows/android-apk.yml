@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${GOOGLE_SERVICES_JSON_B64:-}" ]; then
-            echo "::error::Secret GOOGLE_SERVICES_JSON_B64 is missing. Add it under Settings > Secrets and variables > Actions (see README 'CI secrets')."
+            echo "::error::Secret GOOGLE_SERVICES_JSON_B64 is missing. Add it under Settings > Secrets and variables > Actions (see setup.md 'CI secrets')."
             exit 1
           fi
           mkdir -p android/app
@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${KEYSTORE_B64:-}" ]; then
-            echo "::error::Secret ANDROID_KEYSTORE_BASE64 is missing. Add it under Settings > Secrets and variables > Actions (see README 'CI secrets')."
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64 is missing. Add it under Settings > Secrets and variables > Actions (see setup.md 'CI secrets')."
             exit 1
           fi
           mkdir -p android/app
@@ -88,7 +88,7 @@ jobs:
             "VITE_GOOGLE_WEB_CLIENT_ID=$GOOGLE_WEB_CLIENT_ID"
           do
             if [ -z "${pair#*=}" ]; then
-              echo "::error::Secret ${pair%%=*} is missing. Add it under Settings > Secrets and variables > Actions (see README 'CI secrets')."
+              echo "::error::Secret ${pair%%=*} is missing. Add it under Settings > Secrets and variables > Actions (see setup.md 'CI secrets')."
               missing=1
             else
               entries+=("$pair")

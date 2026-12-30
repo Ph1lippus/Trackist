@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Share } from '@capacitor/share'
 import { isNativePlatform } from '../../services/nativePush'
 import { Check, Share2 } from 'lucide-react'
-
-const PUBLIC_APP_URL = 'https://track1st.vercel.app'
+import { PUBLIC_APP_URL } from '../../config'
 
 const getShareUrl = (url: string): string => {
     try {

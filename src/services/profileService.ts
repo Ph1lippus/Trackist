@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient'
 import { SocialLogin } from '@capgo/capacitor-social-login'
 import { isNativePlatform } from './nativePush'
+import { ALLOWED_AUTH_ORIGINS, PUBLIC_APP_URL } from '../config'
 
 /**
  * The app's own OAuth callback on Android, kept for the Custom Tab flow that
@@ -130,15 +131,9 @@ const getNativeGoogleIdToken = async (): Promise<string | null> => {
     }
 }
 
-const allowedAuthOrigins = [
-    'https://track1st.vercel.app',
-    'http://localhost:5173',
-    'http://localhost:3000'
-]
-
 export const getAuthRedirectUrl = (path = '/login') => {
     const origin = window.location.origin
-    const safeOrigin = allowedAuthOrigins.includes(origin) ? origin : 'https://track1st.vercel.app'
+    const safeOrigin = ALLOWED_AUTH_ORIGINS.includes(origin) ? origin : PUBLIC_APP_URL
     return `${safeOrigin}${path}`
 }
 

@@ -3,8 +3,8 @@ import {
     PushNotifications,
     type PushNotificationSchema,
 } from '@capacitor/push-notifications'
+import { PUSH_LOG_URL } from '../config'
 
-const LOG_URL = 'https://iqlzdmjamsvxinqbrnix.supabase.co/functions/v1/push-log'
 const TOKEN_TIMEOUT_MS = 15000
 
 export type NativePermissionState = 'prompt' | 'denied' | 'granted'
@@ -15,7 +15,7 @@ const mapPermission = (state: string): NativePermissionState => {
 }
 
 export const report = (status: string, detail?: string): void => {
-    void fetch(LOG_URL, {
+    void fetch(PUSH_LOG_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status, detail, platform: 'native', at: new Date().toISOString() }),

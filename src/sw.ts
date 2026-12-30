@@ -3,6 +3,7 @@ import { registerRoute, NavigationRoute } from 'workbox-routing'
 import { NetworkFirst, CacheFirst, NetworkOnly, StaleWhileRevalidate } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 import { clientsClaim } from 'workbox-core'
+import { PUSH_LOG_URL } from './config'
 
 /// <reference lib="webworker" />
 declare let self: ServiceWorkerGlobalScope
@@ -10,7 +11,7 @@ declare let self: ServiceWorkerGlobalScope
 const SW_VERSION = 'telemetry-v1'
 
 const report = (status: string, detail?: string, tag?: string): void => {
-  void fetch('https://iqlzdmjamsvxinqbrnix.supabase.co/functions/v1/push-log', {
+  void fetch(PUSH_LOG_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status, detail, tag, sw: SW_VERSION, at: new Date().toISOString() }),

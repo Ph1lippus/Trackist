@@ -27,19 +27,24 @@ serve(async (req) => {
             )
         }
 
-        // Check cache first
+        // Check optional cache first. kv_store is not part of the base schema,
+        // so a missing table must never break the HIBP lookup itself.
         const cacheKey = `hibp:${prefix.toUpperCase()}`
-        const { data: cached } = await supabase
-            .from('kv_store')
-            .select('value')
-            .eq('key', cacheKey)
-            .single()
+        try {
+            const { data: cached } = await supabase
+                .from('kv_store')
+                .select('value')
+                .eq('key', cacheKey)
+                .maybeSingle()
 
-        if (cached?.value) {
-            return new Response(
-                JSON.stringify(cached.value),
-                { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-            )
+            if (cached?.value) {
+                return new Response(
+                    JSON.stringify(cached.value),
+                    { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+                )
+            }
+        } catch (cacheError) {
+            console.warn('HIBP cache read skipped:', cacheError)
         }
 
         // Query HIBP API
@@ -81,14 +86,18 @@ serve(async (req) => {
             hashes: results
         }
 
-        // Cache for 24 hours
-        await supabase
-            .from('kv_store')
-            .upsert({
-                key: cacheKey,
-                value: result,
-                expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-            }, { onConflict: 'key' })
+        // Cache for 24 hours when kv_store is available
+        try {
+            await supabase
+                .from('kv_store')
+                .upsert({
+                    key: cacheKey,
+                    value: result,
+                    expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+                }, { onConflict: 'key' })
+        } catch (cacheError) {
+            console.warn('HIBP cache write skipped:', cacheError)
+        }
 
         return new Response(
             JSON.stringify(result),

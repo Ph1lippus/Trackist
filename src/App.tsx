@@ -19,6 +19,7 @@ import {
 } from './services/nativeUpdate'
 import { invalidateCalendarCache } from './services/calendarService'
 import { supabase } from './services/supabaseClient'
+import { PUSH_LOG_URL } from './config'
 import Navbar from './components/layout/Navbar'
 import Footer from './components/layout/Footer'
 import SecondaryNavbar from './components/layout/SecondaryNavbar'
@@ -224,8 +225,8 @@ const AppContent: React.FC = () => {
         return () => window.removeEventListener('track1st:navigate', onNavigate)
     }, [navigate])
 
-    // Native (Capacitor) deep links: open shared https://track1st.vercel.app
-    // links straight into the app and route to the matching screen.
+    // Native (Capacitor) deep links: open shared PUBLIC_APP_URL links
+    // straight into the app and route to the matching screen.
     useEffect(() => {
         if (!isNativePlatform()) return
 
@@ -368,7 +369,7 @@ const AppContent: React.FC = () => {
                 const reg = await navigator.serviceWorker.ready
                 const sub = await reg.pushManager.getSubscription()
                 const perm = typeof Notification !== 'undefined' ? Notification.permission : 'n/a'
-                await fetch('https://iqlzdmjamsvxinqbrnix.supabase.co/functions/v1/push-log', {
+                await fetch(PUSH_LOG_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({

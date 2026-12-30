@@ -2,6 +2,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../services/supabaseClient'
+import { ANDROID_APK_URL } from '../config'
 import type { User } from '@supabase/supabase-js'
 import { requestPasswordReset, updateUserEmail, getProfile, updateProfile, linkGoogleIdentity, unlinkIdentity } from '../services/profileService'
     import { useCache } from '../hooks/useCache'
@@ -60,7 +61,6 @@ import {
 type SettingsSection = 'account' | 'profile' | 'security' | 'notifications' | 'app' | 'data' | 'additions' | 'danger'
 type NotificationPrefField = 'notify_new_episode' | 'notify_new_season' | 'notify_release_date' | 'movie_notify_on_digital'
 
-const ANDROID_APK_URL = 'https://track1st.vercel.app/track1st.apk'
 
 const escapeCSV = (value: unknown): string => {
     const str = value === null || value === undefined ? '' : String(value)

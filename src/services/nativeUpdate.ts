@@ -2,12 +2,12 @@ import { App as CapacitorApp } from '@capacitor/app'
 import { Filesystem, Directory } from '@capacitor/filesystem'
 import { isNativePlatform } from './nativePush'
 import { installAppUpdate, type InstallAppUpdateInfo } from '../plugins/installAppUpdate'
+import { ANDROID_APK_URL, VERSION_MANIFEST_URL } from '../config'
 
-export const ANDROID_APK_URL = 'https://github.com/Ph1lippus/Trackist/releases/download/android-latest/track1st.apk'
-// Static version manifest served from Supabase Storage (mirrored from the
-// android-latest release by the CI workflow). Fetching a static file avoids
-// GitHub's unauthenticated API rate limit entirely.
-const VERSION_MANIFEST_URL = 'https://iqlzdmjamsvxinqbrnix.supabase.co/storage/v1/object/public/app-manifests/version.json'
+export { ANDROID_APK_URL }
+
+// VERSION_MANIFEST_URL points to the public app-manifests bucket; CI mirrors
+// the android-latest GitHub release there to avoid GitHub's API rate limit.
 
 const DISMISS_KEY = 'track1st.native-update-dismissed'
 const DISMISS_PERIOD_MS = 7 * 24 * 60 * 60 * 1000
