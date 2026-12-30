@@ -1,5 +1,6 @@
 import { supabase } from './supabaseClient'
 import { TRAKT_CLIENT_ID } from '../config'
+import { invalidateUserCache } from './cacheService'
 
 export type TraktTokenRow = {
   user_id: string
@@ -90,9 +91,7 @@ export async function exchangeTraktCodeForToken(code: string, verifier: string) 
       grant_type: 'authorization_code',
     }),
   })
-  console.log('Exchange resp status:', resp.status);
   const data = await resp.json().catch(() => ({}))
-  console.log('Exchange data:', data);
   if (!resp.ok) throw new Error(data?.error_description || data?.error || `Token exchange failed (${resp.status})`)
   return data
 }
@@ -108,9 +107,7 @@ async function refreshTraktAccessToken(refreshToken: string) {
       grant_type: 'refresh_token',
     }),
   })
-  console.log('Refresh resp status:', resp.status);
   const data = await resp.json().catch(() => ({}))
-  console.log('Refresh data:', data);
   if (!resp.ok) throw new Error(data?.error_description || data?.error || `Token refresh failed (${resp.status})`)
   return data
 }
@@ -163,7 +160,6 @@ async function fetchHistory(accessToken: string, startAt?: string | null) {
   for (let page = 1; page <= 20; page++) {
     const params = new URLSearchParams({ page: String(page), limit: '100' })
     if (startAt) params.set('start_at', startAt)
-    console.log('Fetching history page:', page, 'params:', params.toString());
     const resp = await fetch(`${TRAKT_API}/sync/history?${params.toString()}`, {
       headers: {
         'Content-Type': 'application/json',
@@ -177,9 +173,7 @@ async function fetchHistory(accessToken: string, startAt?: string | null) {
     let data: any = null
     try {
         data = JSON.parse(text)
-        console.log('Parsed data length:', Array.isArray(data) ? data.length : 'not array');
     } catch {
-        console.error('Failed to parse history JSON');
         data = text
     }
 
@@ -267,22 +261,16 @@ async function upsertEpisode(watchlistId: string, ep: { season: number; number: 
 }
 
 export async function syncTraktForUser(userId: string): Promise<TraktSyncResult> {
-  console.log('Starting Trakt sync for user:', userId);
   const { accessToken, row } = await getValidAccessToken(userId)
-  console.log('Access token valid, fetching history');
 
   let startAt: string | null = null
   if (row.last_synced_at) {
-    // Force a full re-sync for now to ensure we capture missed updates
-    // const d = new Date(row.last_synced_at)
-    // d.setMinutes(d.getMinutes() - 10)
-    // startAt = d.toISOString()
-    startAt = null; 
+    const d = new Date(row.last_synced_at)
+    d.setMinutes(d.getMinutes() - 10)
+    startAt = d.toISOString()
   }
-  console.log('Syncing since:', startAt || 'beginning of time');
 
   const history = await fetchHistory(accessToken, startAt)
-  console.log('Fetched history items:', history.length);
 
   let moviesMarked = 0
   let episodesMarked = 0
@@ -336,7 +324,6 @@ export async function syncTraktForUser(userId: string): Promise<TraktSyncResult>
         skipped++
       }
     } catch (e: any) {
-      console.error('Error processing history item:', e);
       errors.push(String(e?.message ?? e))
       if (errors.length >= 10) break
     }
