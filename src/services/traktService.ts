@@ -23,8 +23,8 @@ export type TraktSyncResult = {
 
 const TRAKT_API = 'https://api.trakt.tv'
 export const TRAKT_REDIRECT_URI = typeof window !== 'undefined'
-  ? `${window.location.origin}/TraktSync`
-  : 'https://track1st.vercel.app/TraktSync'
+  ? `${window.location.origin}/Settings/trakt`
+  : 'https://track1st.vercel.app/Settings/trakt'
 
 function base64UrlEncode(bytes: Uint8Array) {
   let str = ''

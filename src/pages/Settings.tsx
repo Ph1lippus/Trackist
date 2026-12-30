@@ -26,6 +26,19 @@ import AvatarUploader from '../components/settings/AvatarUploader'
 import { isNativePlatform } from '../services/nativePush'
 import { getInstalledVersion, getLatestVersionManifest, isNewerVersion } from '../services/nativeUpdate'
 import { useMobile } from '../contexts/useMobile'
+import { TRAKT_CLIENT_ID } from '../config'
+import {
+    TRAKT_REDIRECT_URI,
+    disconnectTrakt,
+    exchangeTraktCodeForToken,
+    fetchTraktSettings,
+    getTraktAuthorizeUrl,
+    getTraktConnection,
+    makeTraktPkce,
+    syncTraktForUser,
+    type TraktSyncResult,
+    type TraktTokenRow,
+} from '../services/traktService'
 import {
     UserRound,
     IdCard,
@@ -58,7 +71,7 @@ import {
     Info
 } from 'lucide-react'
 
-type SettingsSection = 'account' | 'profile' | 'security' | 'notifications' | 'app' | 'data' | 'additions' | 'danger'
+type SettingsSection = 'account' | 'profile' | 'security' | 'notifications' | 'app' | 'data' | 'additions' | 'trakt' | 'danger'
 type NotificationPrefField = 'notify_new_episode' | 'notify_new_season' | 'notify_release_date' | 'movie_notify_on_digital'
 
 
@@ -102,6 +115,7 @@ const sectionIcon: Record<SettingsSection, React.ComponentType<{ size?: number; 
     app: Smartphone,
     data: Database,
     additions: Puzzle,
+    trakt: RefreshCw,
     danger: TriangleAlert
 }
 
@@ -113,13 +127,14 @@ const sectionLabel: Record<SettingsSection, string> = {
     app: 'App',
     data: 'Data & Cache',
     additions: 'Additions',
+    trakt: 'Trakt',
     danger: 'Danger Zone'
 }
 
 // Grouping for the mobile Instagram-style menu list.
 const sectionGroups: { title: string; sections: SettingsSection[] }[] = [
     { title: 'Account', sections: ['account', 'profile', 'security'] },
-    { title: 'Preferences', sections: ['notifications', 'additions', 'data'] },
+    { title: 'Preferences', sections: ['notifications', 'additions', 'data', 'trakt'] },
     { title: 'App', sections: ['app'] },
     { title: 'Danger Zone', sections: ['danger'] }
 ]
@@ -926,6 +941,192 @@ const AdditionsSection: React.FC<Pick<SettingsProps, 'additionsProps'>> = ({ add
     )
 }
 
+const TraktSection: React.FC<{ user: User | null }> = ({ user }) => {
+    const navigate = useNavigate()
+    const location = useLocation()
+    const [loading, setLoading] = useState(true)
+    const [connecting, setConnecting] = useState(false)
+    const [syncing, setSyncing] = useState(false)
+    const [disconnecting, setDisconnecting] = useState(false)
+    const [connection, setConnection] = useState<TraktTokenRow | null>(null)
+    const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null)
+    const [syncResult, setSyncResult] = useState<TraktSyncResult | null>(null)
+
+    const hasClientId = !!TRAKT_CLIENT_ID
+
+    const loadConnection = async (userId: string) => {
+        const row = await getTraktConnection(userId)
+        setConnection(row)
+    }
+
+    useEffect(() => {
+        const run = async () => {
+            if (!user) return
+            setLoading(true)
+            try {
+                await loadConnection(user.id)
+            } catch (e: any) {
+                setMessage({ text: e?.message || 'Failed to load Trakt connection.', isError: true })
+            } finally {
+                setLoading(false)
+            }
+        }
+        void run()
+    }, [user])
+
+    useEffect(() => {
+        const run = async () => {
+            if (!user) return
+            const params = new URLSearchParams(location.search)
+            const code = params.get('code')
+            const error = params.get('error')
+            if (error) {
+                setMessage({ text: 'Trakt authorization failed.', isError: true })
+                navigate('/Settings/trakt', { replace: true })
+                return
+            }
+            if (!code) return
+
+            const verifier = sessionStorage.getItem('trakt_pkce_verifier')
+            if (!verifier) {
+                setMessage({ text: 'Could not complete Trakt connection. Please try again.', isError: true })
+                navigate('/Settings/trakt', { replace: true })
+                return
+            }
+
+            setConnecting(true)
+            setMessage(null)
+            try {
+                const token = await exchangeTraktCodeForToken(code, verifier)
+                const traktUsername = await fetchTraktSettings(token.access_token)
+                const expiresAt = token.expires_in ? new Date(Date.now() + Number(token.expires_in) * 1000).toISOString() : null
+                const { error: upsertError } = await supabase.from('user_trakt_tokens').upsert({
+                    user_id: user.id,
+                    access_token: token.access_token,
+                    refresh_token: token.refresh_token,
+                    expires_at: expiresAt,
+                    token_type: token.token_type ?? 'Bearer',
+                    scope: token.scope ?? null,
+                    trakt_username: traktUsername,
+                    updated_at: new Date().toISOString(),
+                    last_sync_error: null,
+                }, { onConflict: 'user_id' })
+                if (upsertError) throw upsertError
+                sessionStorage.removeItem('trakt_pkce_verifier')
+                await loadConnection(user.id)
+                setMessage({ text: `Connected to Trakt${traktUsername ? ` as ${traktUsername}` : ''}.`, isError: false })
+            } catch (e: any) {
+                setMessage({ text: e?.message || 'Failed to connect Trakt.', isError: true })
+            } finally {
+                setConnecting(false)
+                navigate('/Settings/trakt', { replace: true })
+            }
+        }
+        void run()
+    }, [user, location.search, navigate])
+
+    const handleConnect = async () => {
+        if (!hasClientId) {
+            setMessage({ text: 'Trakt connection is not available right now.', isError: true })
+            return
+        }
+        setConnecting(true)
+        setMessage(null)
+        try {
+            const { verifier, challenge } = await makeTraktPkce()
+            sessionStorage.setItem('trakt_pkce_verifier', verifier)
+            window.location.href = getTraktAuthorizeUrl(challenge)
+        } catch (e: any) {
+            setConnecting(false)
+            setMessage({ text: e?.message || 'Failed to connect Trakt.', isError: true })
+        }
+    }
+
+    const handleSync = async () => {
+        if (!user) return
+        setSyncing(true)
+        setMessage(null)
+        setSyncResult(null)
+        try {
+            const result = await syncTraktForUser(user.id)
+            setSyncResult(result)
+            await loadConnection(user.id)
+            setMessage({ text: 'Sync complete.', isError: false })
+        } catch (e: any) {
+            setMessage({ text: e?.message || 'Sync failed.', isError: true })
+            try { await loadConnection(user.id) } catch { /* ignore */ }
+        } finally {
+            setSyncing(false)
+        }
+    }
+
+    const handleDisconnect = async () => {
+        if (!user) return
+        setDisconnecting(true)
+        setMessage(null)
+        try {
+            await disconnectTrakt(user.id)
+            setConnection(null)
+            setSyncResult(null)
+            setMessage({ text: 'Trakt disconnected.', isError: false })
+        } catch (e: any) {
+            setMessage({ text: e?.message || 'Failed to disconnect.', isError: true })
+        } finally {
+            setDisconnecting(false)
+        }
+    }
+
+    return (
+        <div className="settings-panel">
+            <div className="settings-data-card">
+                <div className="settings-data-card__icon"><RefreshCw size={20} strokeWidth={2} /></div>
+                <div className="settings-data-card__info">
+                    <span className="settings-data-card__label">Trakt Connection</span>
+                    <span className="settings-data-card__value">
+                        {loading ? 'Checking connection...' : connection ? `Connected${connection.trakt_username ? ` as ${connection.trakt_username}` : ''}` : 'Not connected'}
+                    </span>
+                    <span className="settings-data-card__sub">
+                        {connection?.last_synced_at ? `Last synced ${new Date(connection.last_synced_at).toLocaleString()}` : 'Sync your watched history from Trakt.'}
+                    </span>
+                </div>
+                {connection ? (
+                    <div className="settings-data-card__actions">
+                        <button className="settings-btn settings-btn--secondary" type="button" onClick={handleSync} disabled={syncing || disconnecting}>
+                            {syncing ? <><Loader2 className="lucide-spin" size={16} strokeWidth={2.2} /> Syncing...</> : <><RefreshCw size={16} strokeWidth={2.2} /> Sync now</>}
+                        </button>
+                        <button className="settings-btn settings-btn--secondary" type="button" onClick={handleDisconnect} disabled={syncing || disconnecting}>
+                            {disconnecting ? <><Loader2 className="lucide-spin" size={16} strokeWidth={2.2} /> Disconnecting...</> : 'Disconnect'}
+                        </button>
+                    </div>
+                ) : (
+                    <button className="settings-btn settings-btn--primary" type="button" onClick={handleConnect} disabled={connecting || loading || !hasClientId}>
+                        {connecting ? <><Loader2 className="lucide-spin" size={16} strokeWidth={2.2} /> Connecting...</> : 'Connect Trakt'}
+                    </button>
+                )}
+            </div>
+
+            {message && <InlineFeedback text={message.text} isError={message.isError} />}
+
+            {syncResult && (
+                <>
+                    <div className="settings-divider"></div>
+                    <div className="settings-info-box">
+                        <Info size={20} strokeWidth={2} />
+                        <div>
+                            <h4>Last sync</h4>
+                            <p>
+                                {syncResult.totalFetched} items fetched, {syncResult.moviesMarked} movies updated, {syncResult.episodesMarked} episodes synced.
+                                {syncResult.createdEntries > 0 ? ` ${syncResult.createdEntries} new titles added.` : ''}
+                                {syncResult.errors.length > 0 ? ` Some items could not be synced.` : ''}
+                            </p>
+                        </div>
+                    </div>
+                </>
+            )}
+        </div>
+    )
+}
+
 const DangerSection: React.FC<Pick<SettingsProps, 'dangerProps'>> = ({ dangerProps }) => {
     const { deleteConfirm, setDeleteConfirm, deleteLoading, deleteError, handleDeleteAccount } = dangerProps
     return (
@@ -983,6 +1184,8 @@ const renderSection = (section: SettingsSection | undefined, p: SettingsProps, n
             return <DataSection dataProps={p.dataProps} />
         case 'additions':
             return <AdditionsSection additionsProps={p.additionsProps} />
+        case 'trakt':
+            return <TraktSection user={p.user} />
         case 'danger':
             return <DangerSection dangerProps={p.dangerProps} />
         default:
@@ -1777,7 +1980,7 @@ const Settings: React.FC = () => {
         setPushMessage(result.ok ? 'Notifications disabled on this device' : (result.error || 'Failed to disable notifications'))
     }
 
-    const sections: SettingsSection[] = ['account', 'profile', 'security', 'notifications', 'additions', 'data', 'app', 'danger']
+    const sections: SettingsSection[] = ['account', 'profile', 'security', 'notifications', 'additions', 'data', 'trakt', 'app', 'danger']
 
     const activeSection = section && (sections as string[]).includes(section) ? (section as SettingsSection) : 'account'
 

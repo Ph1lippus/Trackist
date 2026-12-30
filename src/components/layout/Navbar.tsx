@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import useDiscoverStore, { useDiscoverFilters } from '../../stores/discoverStore';
 import type { WatchlistItem } from '../../types';
 import useDetailModalStore from '../../stores/detailModalStore';
+import { getTraktConnection, syncTraktForUser } from '../../services/traktService';
 
 const NAVBAR_MEDIA_OPTIONS = [
     { value: 'all', label: 'All' },
@@ -338,6 +339,21 @@ const Navbar: React.FC<NavbarProps> = ({ currentMonth, navigateMonth, canGoBack,
         setShowLogoutModal(false);
         await supabase.auth.signOut();
         navigate('/login');
+    };
+
+    const handleTraktSync = async () => {
+        closeMenu();
+        if (!user) return;
+        try {
+            const conn = await getTraktConnection(user.id);
+            if (!conn) {
+                navigate('/Settings/trakt');
+                return;
+            }
+            await syncTraktForUser(user.id);
+        } catch (err) {
+            console.error('Trakt sync failed:', err);
+        }
     };
 
     const handleSearchSubmit = (e: React.FormEvent) => {
@@ -882,11 +898,8 @@ const Navbar: React.FC<NavbarProps> = ({ currentMonth, navigateMonth, canGoBack,
                                  }}>
                                      Settings
                                  </button>
-                                 <button className="t-dropdown-item" onClick={() => {
-                                     closeMenu();
-                                     navigate('/TraktSync');
-                                 }}>
-                                     Sync with Trakt.tv
+                                 <button className="t-dropdown-item" onClick={() => { void handleTraktSync(); }}>
+                                     Sync with Trakt
                                  </button>
                                   <button className="t-dropdown-item" onClick={handleLogout}>
                                       Logout
