@@ -164,7 +164,9 @@ async function fetchHistory(accessToken: string, startAt?: string | null) {
     const params = new URLSearchParams({ page: String(page), limit: '100' })
     if (startAt) params.set('start_at', startAt)
     console.log('Fetching history page:', page, 'params:', params.toString());
-    const resp = await fetch(`${TRAKT_API}/sync/history?${params.toString()}`, {
+    const requestUrl = `${TRAKT_API}/sync/history?${params.toString()}`;
+    console.log('Full request URL:', requestUrl);
+    const resp = await fetch(requestUrl, {
       headers: {
         'Content-Type': 'application/json',
         'trakt-api-version': '2',
