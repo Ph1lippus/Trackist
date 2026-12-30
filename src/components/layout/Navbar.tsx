@@ -353,6 +353,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentMonth, navigateMonth, canGoBack,
                 return;
             }
             await syncTraktForUser(user.id);
+            console.log('Trakt sync complete');
         } catch (err) {
             console.error('Trakt sync failed:', err);
         } finally {
