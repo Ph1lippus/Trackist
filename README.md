@@ -28,9 +28,9 @@ Click any screenshot to view it at full resolution.
 
 | | Desktop | Mobile |
 | :--- | :--- | :--- |
-| **Discover** | [![](DiscoverDesktop.png)](DiscoverDesktop.png) | [![](DiscoverPhone.png)](DiscoverPhone.png) |
-| **Movie Details** | [![](movieDetailDesktop.png)](movieDetailDesktop.png) | [![](movieDetailPhone.png)](movieDetailPhone.png) |
-| **TV Show Details** | [![](tvShowDetailDesktop.png)](tvShowDetailDesktop.png) | [![](tvShowDetailPhone.png)](tvShowDetailPhone.png) |
+| **Discover** | [![](DiscoverDesktop.png?v=2)](DiscoverDesktop.png?v=2) | [![](DiscoverPhone.png?v=2)](DiscoverPhone.png?v=2) |
+| **Movie Details** | [![](movieDetailDesktop.png?v=2)](movieDetailDesktop.png?v=2) | [![](movieDetailPhone.png?v=2)](movieDetailPhone.png?v=2) |
+| **TV Show Details** | [![](tvShowDetailDesktop.png?v=2)](tvShowDetailDesktop.png?v=2) | [![](tvShowDetailPhone.png?v=2)](tvShowDetailPhone.png?v=2) |
 
 ## Tech Stack
 

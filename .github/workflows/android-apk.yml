@@ -3,6 +3,16 @@ name: Android APK
 on:
   push:
     branches: [main]
+    # Docs, screenshots, and workflow-metadata-only changes don't affect the APK.
+    # Use workflow_dispatch to test a change to this workflow itself.
+    paths-ignore:
+      - '**.md'
+      - '**.png'
+      - '**.jpg'
+      - '**.svg'
+      - '.env.example'
+      - 'LICENSE'
+      - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
 permissions:
