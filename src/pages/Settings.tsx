@@ -1,6 +1,6 @@
 ﻿import React, { useEffect, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../services/supabaseClient'
 import { ANDROID_APK_URL } from '../config'
 import type { User } from '@supabase/supabase-js'
@@ -28,7 +28,6 @@ import { getInstalledVersion, getLatestVersionManifest, isNewerVersion } from '.
 import { useMobile } from '../contexts/useMobile'
 import { TRAKT_CLIENT_ID } from '../config'
 import {
-    TRAKT_REDIRECT_URI,
     disconnectTrakt,
     exchangeTraktCodeForToken,
     fetchTraktSettings,
