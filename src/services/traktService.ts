@@ -272,12 +272,12 @@ export async function syncTraktForUser(userId: string): Promise<TraktSyncResult>
   console.log('Access token valid, fetching history');
 
   let startAt: string | null = null
-  // if (row.last_synced_at) {
-  //   const d = new Date(row.last_synced_at)
-  //   d.setMinutes(d.getMinutes() - 10)
-  //   startAt = d.toISOString()
-  // }
-  console.log('Skipping start_at for full history fetch');
+  if (row.last_synced_at) {
+    const d = new Date(row.last_synced_at)
+    d.setMinutes(d.getMinutes() - 10)
+    startAt = d.toISOString()
+  }
+  console.log('Syncing since:', startAt || 'beginning of time');
 
   const history = await fetchHistory(accessToken, startAt)
   console.log('Fetched history items:', history.length);
