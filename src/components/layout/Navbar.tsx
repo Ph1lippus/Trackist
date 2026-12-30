@@ -882,6 +882,12 @@ const Navbar: React.FC<NavbarProps> = ({ currentMonth, navigateMonth, canGoBack,
                                  }}>
                                      Settings
                                  </button>
+                                 <button className="t-dropdown-item" onClick={() => {
+                                     closeMenu();
+                                     navigate('/TraktSync');
+                                 }}>
+                                     Sync with Trakt.tv
+                                 </button>
                                   <button className="t-dropdown-item" onClick={handleLogout}>
                                       Logout
                                   </button>

@@ -37,6 +37,7 @@ import TVShows from './pages/TVShows'
 import Upcoming from './pages/Upcoming'
 import UpcomingNew from './pages/UpcomingNew'
 import Settings from './pages/Settings'
+import TraktSync from './pages/TraktSync'
 import Profile from './pages/Profile'
 import Followers from './pages/Followers'
 import Following from './pages/Following'
@@ -64,6 +65,7 @@ import About from './pages/About'
 import Contact from './pages/Contact'
 import { useSessionSecurity } from './hooks/useSessionSecurity'
 import { useDailyTVSync } from './hooks/useDailyTVSync'
+import { useTraktAutoSync } from './hooks/useTraktAutoSync'
 import ErrorBoundary from './components/ErrorBoundary'
 import mfaService from './services/mfaService'
 import useDetailModalStore, { restoreDetailModal } from './stores/detailModalStore'
@@ -207,6 +209,9 @@ const AppContent: React.FC = () => {
     // Once-per-UTC-day background sweep: keeps the "episodes left" badge accurate
     // and flips caught_up shows back to watching when a new episode has aired.
     useDailyTVSync(user?.id ?? null)
+
+    // Browser-direct Trakt sync (pull-only, idempotent) every 30 min while app is open.
+    useTraktAutoSync(user?.id ?? null)
 
     // Native (Capacitor) push: init listeners once and route notification taps
     useEffect(() => {
@@ -555,6 +560,7 @@ const AppContent: React.FC = () => {
                     <Route path="/Statistics" element={user ? <Statistics /> : <Navigate to="/login" replace />} />
                     <Route path="/Settings" element={user ? <Settings /> : <Navigate to="/login" replace />} />
                     <Route path="/Settings/:section" element={user ? <Settings /> : <Navigate to="/login" replace />} />
+                    <Route path="/TraktSync" element={user ? <TraktSync /> : <Navigate to="/login" replace />} />
                     <Route path="/login" element={user ? <Navigate to={defaultRoute} replace /> : <Login />} />
                     <Route path="/register" element={user ? <Navigate to={defaultRoute} replace /> : <Register />} />
                     <Route path="/forgot-password" element={<ForgotPassword />} />

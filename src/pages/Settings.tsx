@@ -204,9 +204,11 @@ interface SettingsProps {
         install: () => void
         exportLoading: boolean
         exportCsvLoading: boolean
+        exportTraktLoading: boolean
         dataMessage: string
         handleExportData: () => void
         handleExportCSV: () => void
+        handleExportTrakt: () => void
     }
     additionsProps: {
         loadingStates: {
@@ -746,7 +748,7 @@ const AppSection: React.FC<Pick<SettingsProps, 'appProps'>> = ({ appProps }) => 
 }
 
 const DataSection: React.FC<Pick<SettingsProps, 'dataProps'>> = ({ dataProps }) => {
-    const { cacheStats, clearCache, isClearing, isPWA, canInstall, install, exportLoading, exportCsvLoading, dataMessage, handleExportData, handleExportCSV } = dataProps
+    const { cacheStats, clearCache, isClearing, isPWA, canInstall, install, exportLoading, exportCsvLoading, exportTraktLoading, dataMessage, handleExportData, handleExportCSV, handleExportTrakt } = dataProps
     return (
         <div className="settings-panel">
             <div className="settings-data-card">
@@ -807,6 +809,13 @@ const DataSection: React.FC<Pick<SettingsProps, 'dataProps'>> = ({ dataProps }) 
                         disabled={exportCsvLoading}
                     >
                         {exportCsvLoading ? <><Loader2 className="lucide-spin" size={16} strokeWidth={2.2} /> Exporting...</> : <><FileSpreadsheet size={16} strokeWidth={2.2} /> Export CSV</>}
+                    </button>
+                    <button
+                        className="settings-btn settings-btn--secondary"
+                        onClick={handleExportTrakt}
+                        disabled={exportTraktLoading}
+                    >
+                        {exportTraktLoading ? <><Loader2 className="lucide-spin" size={16} strokeWidth={2.2} /> Exporting...</> : <><FileJson size={16} strokeWidth={2.2} /> Export for Trakt.tv</>}
                     </button>
                 </div>
             </div>
@@ -1058,6 +1067,7 @@ const Settings: React.FC = () => {
     const { canInstall, isPWA, install } = usePWAInstall()
     const [exportLoading, setExportLoading] = useState(false)
     const [exportCsvLoading, setExportCsvLoading] = useState(false)
+    const [exportTraktLoading, setExportTraktLoading] = useState(false)
     const [dataMessage, setDataMessage] = useState('')
 
     // Additions states
@@ -1437,20 +1447,24 @@ const Settings: React.FC = () => {
         setDataMessage('')
 
         try {
-            const { data: watchlist } = await supabase
-                .from('watchlist')
-                .select('*')
-                .eq('user_id', currentUser.id)
+            const fetchAll = async <T,>(table: string, select: string, apply?: (q: any) => any): Promise<T[]> => {
+                const pageSize = 1000
+                const out: T[] = []
+                for (let from = 0; from < 50000; from += pageSize) {
+                    let query = supabase.from(table).select(select).range(from, from + pageSize - 1)
+                    if (apply) query = apply(query)
+                    const { data, error } = await query
+                    if (error) throw error
+                    const rows = (data || []) as T[]
+                    out.push(...rows)
+                    if (rows.length < pageSize) break
+                }
+                return out
+            }
 
-            const { data: lists } = await supabase
-                .from('lists')
-                .select('*')
-                .eq('user_id', currentUser.id)
-
-            const { data: follows } = await supabase
-                .from('user_follows')
-                .select('*')
-                .eq('follower_id', currentUser.id)
+            const watchlist = await fetchAll<any>('watchlist', '*', (q) => q.eq('user_id', currentUser.id))
+            const lists = await fetchAll<any>('lists', '*', (q) => q.eq('user_id', currentUser.id))
+            const follows = await fetchAll<any>('user_follows', '*', (q) => q.eq('follower_id', currentUser.id))
 
             const exportData = {
                 exported_at: new Date().toISOString(),
@@ -1459,9 +1473,9 @@ const Settings: React.FC = () => {
                     display_name: displayName,
                     bio: bio
                 },
-                watchlist: watchlist || [],
-                lists: lists || [],
-                following: follows || []
+                watchlist: watchlist,
+                lists: lists,
+                following: follows
             }
 
             downloadBlob(JSON.stringify(exportData, null, 2), `track1st-export-${getUTCTodayString()}.json`, 'application/json')
@@ -1481,13 +1495,28 @@ const Settings: React.FC = () => {
         setDataMessage('')
 
         try {
-            const { data: watchlist } = await supabase
-                .from('watchlist')
-                .select('*')
-                .eq('user_id', currentUser.id)
-                .order('added_at', { ascending: false })
+            const fetchAll = async <T,>(table: string, select: string, apply?: (q: any) => any): Promise<T[]> => {
+                const pageSize = 1000
+                const out: T[] = []
+                for (let from = 0; from < 50000; from += pageSize) {
+                    let query = supabase.from(table).select(select).range(from, from + pageSize - 1)
+                    if (apply) query = apply(query)
+                    const { data, error } = await query
+                    if (error) throw error
+                    const rows = (data || []) as T[]
+                    out.push(...rows)
+                    if (rows.length < pageSize) break
+                }
+                return out
+            }
 
-            const rows = (watchlist || []).map(item => ({
+            const watchlist = await fetchAll<any>(
+                'watchlist',
+                '*',
+                (q) => q.eq('user_id', currentUser.id).order('added_at', { ascending: false })
+            )
+
+            const rows = (watchlist || []).map((item: any) => ({
                 title: item.title,
                 media_type: item.media_type,
                 status: item.status,
@@ -1508,6 +1537,89 @@ const Settings: React.FC = () => {
         }
 
         setExportCsvLoading(false)
+    }
+
+    const handleExportTrakt = async () => {
+        if (!currentUser) return
+
+        setExportTraktLoading(true)
+        setDataMessage('')
+
+        try {
+            const fetchAll = async <T,>(table: string, select: string, apply?: (q: any) => any): Promise<T[]> => {
+                const pageSize = 1000
+                const out: T[] = []
+                for (let from = 0; from < 50000; from += pageSize) {
+                    let query = supabase.from(table).select(select).range(from, from + pageSize - 1)
+                    if (apply) query = apply(query)
+                    const { data, error } = await query
+                    if (error) throw error
+                    const rows = (data || []) as T[]
+                    out.push(...rows)
+                    if (rows.length < pageSize) break
+                }
+                return out
+            }
+
+            const watchlist = await fetchAll<any>(
+                'watchlist',
+                'id, media_type, tmdb_id, title, status, completed_at, last_watched_at, updated_at',
+                (q) => q.eq('user_id', currentUser.id).order('added_at', { ascending: true })
+            )
+
+            const watchedEpisodes = await fetchAll<any>(
+                'watchlist_episodes',
+                'watchlist_id, season_number, episode_number, created_at, updated_at',
+                (q) => q.order('created_at', { ascending: true })
+            )
+
+            const items: Array<Record<string, unknown>> = []
+            const byId = new Map<string, any>()
+            for (const entry of watchlist || []) {
+                byId.set(entry.id, entry)
+            }
+
+            // Watched movies only
+            for (const entry of watchlist || []) {
+                if (entry.media_type !== 'movie' || !entry.tmdb_id) continue
+                if (entry.status !== 'completed') continue
+
+                const watchedAt = entry.completed_at || entry.last_watched_at || entry.updated_at
+                items.push({
+                    type: 'movie',
+                    movie: { ids: { tmdb: entry.tmdb_id }, title: entry.title || undefined },
+                    watched_at: watchedAt ? new Date(watchedAt).toISOString() : 'unknown',
+                })
+            }
+
+            // Watched TV episodes only
+            const seenEpisodes = new Set<string>()
+            for (const ep of watchedEpisodes || []) {
+                const parent = byId.get(ep.watchlist_id)
+                if (!parent || parent.media_type !== 'tv' || !parent.tmdb_id) continue
+
+                const key = `${parent.tmdb_id}:${ep.season_number}:${ep.episode_number}`
+                if (seenEpisodes.has(key)) continue
+                seenEpisodes.add(key)
+
+                const watchedAt = ep.updated_at || ep.created_at
+                items.push({
+                    type: 'episode',
+                    tmdb_id: parent.tmdb_id,
+                    title: parent.title || undefined,
+                    season: ep.season_number,
+                    episode: ep.episode_number,
+                    watched_at: watchedAt ? new Date(watchedAt).toISOString() : 'unknown',
+                })
+            }
+
+            downloadBlob(JSON.stringify(items, null, 2), `track1st-trakt-export-${getUTCTodayString()}.json`, 'application/json')
+            setDataMessage(`Trakt export ready (${items.length} watched items). Import it at trakt.tv/settings/data.`)
+        } catch {
+            setDataMessage('Failed to export Trakt data')
+        }
+
+        setExportTraktLoading(false)
     }
 
     const handleDeleteAccount = async () => {
@@ -1688,8 +1800,8 @@ const Settings: React.FC = () => {
     }
 
     const dataProps = {
-        cacheStats, clearCache, isClearing, isPWA, canInstall, install, exportLoading, exportCsvLoading,
-        dataMessage, handleExportData, handleExportCSV
+        cacheStats, clearCache, isClearing, isPWA, canInstall, install, exportLoading, exportCsvLoading, exportTraktLoading,
+        dataMessage, handleExportData, handleExportCSV, handleExportTrakt
     }
 
     const additionsProps = {

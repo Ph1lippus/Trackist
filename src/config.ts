@@ -23,6 +23,8 @@ export const VERSION_MANIFEST_URL =
 export const ANDROID_APK_URL =
     env(import.meta.env.VITE_ANDROID_APK_URL) || `${PUBLIC_APP_URL}/track1st.apk`
 
+export const TRAKT_CLIENT_ID = env(import.meta.env.VITE_TRAKT_CLIENT_ID)
+
 export const ALLOWED_AUTH_ORIGINS = [
     PUBLIC_APP_URL,
     'http://localhost:5173',
