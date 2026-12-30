@@ -163,7 +163,9 @@ async function fetchHistory(accessToken: string, startAt?: string | null) {
   for (let page = 1; page <= 20; page++) {
     const params = new URLSearchParams({ page: String(page), limit: '100' })
     if (startAt) params.set('start_at', startAt)
+    console.log('Fetching history page:', page, 'params:', params.toString());
     const { data, headers } = await traktFetch(`/sync/history?${params.toString()}`, accessToken)
+    console.log('History data batch length:', Array.isArray(data) ? data.length : 'not array');
     const batch = Array.isArray(data) ? data : []
     items.push(...batch)
     const pageCount = Number(headers.get('x-pagination-page-count') || '1')
