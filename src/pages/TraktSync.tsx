@@ -248,7 +248,7 @@ const TraktSync: React.FC = () => {
         <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6, opacity: 0.9 }}>
           <li>Use Trakt scrobbling in Stremio so your watches go to Trakt automatically.</li>
           <li>This sync is pull-only and idempotent: it won’t remove or duplicate watches you already tracked in Track1st.</li>
-          <li>For 3 users, manual sync is usually enough. You can also open this page periodically to pull updates.</li>
+          <li>Auto-sync runs on app open, every ~2 minutes while open, on tab focus, and when opening detail/stats pages (with a 60s cooldown).</li>
           <li>Trakt import/export JSON is available in Settings → Data &amp; Cache (“Export for Trakt.tv”).</li>
           <li>In your Trakt API app, set redirect URI to <code>{TRAKT_REDIRECT_URI}</code>.</li>
         </ul>
