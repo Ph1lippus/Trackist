@@ -164,9 +164,7 @@ async function fetchHistory(accessToken: string, startAt?: string | null) {
     const params = new URLSearchParams({ page: String(page), limit: '100' })
     if (startAt) params.set('start_at', startAt)
     console.log('Fetching history page:', page, 'params:', params.toString());
-    const requestUrl = `${TRAKT_API}/sync/history?${params.toString()}`;
-    console.log('Full request URL:', requestUrl);
-    const resp = await fetch(requestUrl, {
+    const resp = await fetch(`${TRAKT_API}/sync/history?${params.toString()}`, {
       headers: {
         'Content-Type': 'application/json',
         'trakt-api-version': '2',
@@ -174,15 +172,22 @@ async function fetchHistory(accessToken: string, startAt?: string | null) {
         Authorization: `Bearer ${accessToken}`,
       },
     })
+    
     const text = await resp.text()
-    console.log('Raw response:', text);
     let data: any = null
-    try { data = JSON.parse(text) } catch { data = text }
+    try {
+        data = JSON.parse(text)
+        console.log('Parsed data length:', Array.isArray(data) ? data.length : 'not array');
+    } catch {
+        console.error('Failed to parse history JSON');
+        data = text
+    }
+
     if (!resp.ok) throw new Error(`Trakt API ${resp.status}: ${text}`)
-    const headers = resp.headers
+    
     const batch = Array.isArray(data) ? data : []
     items.push(...batch)
-    const pageCount = Number(headers.get('x-pagination-page-count') || '1')
+    const pageCount = Number(resp.headers.get('x-pagination-page-count') || '1')
     if (page >= pageCount || batch.length === 0) break
   }
   return items
