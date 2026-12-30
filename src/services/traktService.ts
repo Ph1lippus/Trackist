@@ -242,7 +242,9 @@ async function upsertEpisode(watchlistId: string, ep: { season: number; number: 
 }
 
 export async function syncTraktForUser(userId: string): Promise<TraktSyncResult> {
+  console.log('Starting Trakt sync for user:', userId);
   const { accessToken, row } = await getValidAccessToken(userId)
+  console.log('Access token valid, fetching history');
 
   let startAt: string | null = null
   if (row.last_synced_at) {
@@ -252,6 +254,7 @@ export async function syncTraktForUser(userId: string): Promise<TraktSyncResult>
   }
 
   const history = await fetchHistory(accessToken, startAt)
+  console.log('Fetched history items:', history.length);
 
   let moviesMarked = 0
   let episodesMarked = 0
@@ -303,6 +306,7 @@ export async function syncTraktForUser(userId: string): Promise<TraktSyncResult>
         skipped++
       }
     } catch (e: any) {
+      console.error('Error processing history item:', e);
       errors.push(String(e?.message ?? e))
       if (errors.length >= 10) break
     }
