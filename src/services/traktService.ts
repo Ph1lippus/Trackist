@@ -235,7 +235,7 @@ async function upsertEpisode(watchlistId: string, ep: { season: number; number: 
       season_number: ep.season,
       episode_number: ep.number,
       title: ep.title ?? null,
-      tmdb_episode_id: ep.tmdb_id ?? null,
+      tmdb_episode_id: ep.tmdb_id ? String(ep.tmdb_id) : null,
     },
   })
   if (error) throw new Error(error.message)
