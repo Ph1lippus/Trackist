@@ -273,9 +273,11 @@ export async function syncTraktForUser(userId: string): Promise<TraktSyncResult>
 
   let startAt: string | null = null
   if (row.last_synced_at) {
-    const d = new Date(row.last_synced_at)
-    d.setMinutes(d.getMinutes() - 10)
-    startAt = d.toISOString()
+    // Force a full re-sync for now to ensure we capture missed updates
+    // const d = new Date(row.last_synced_at)
+    // d.setMinutes(d.getMinutes() - 10)
+    // startAt = d.toISOString()
+    startAt = null; 
   }
   console.log('Syncing since:', startAt || 'beginning of time');
 
@@ -327,6 +329,8 @@ export async function syncTraktForUser(userId: string): Promise<TraktSyncResult>
           title: item.episode?.title,
           tmdb_id: item.episode?.ids?.tmdb,
         })
+        // Invalidate cache or force refresh for the show
+        await invalidateUserCache()
         episodesMarked++
       } else {
         skipped++
