@@ -90,7 +90,9 @@ export async function exchangeTraktCodeForToken(code: string, verifier: string) 
       grant_type: 'authorization_code',
     }),
   })
+  console.log('Exchange resp status:', resp.status);
   const data = await resp.json().catch(() => ({}))
+  console.log('Exchange data:', data);
   if (!resp.ok) throw new Error(data?.error_description || data?.error || `Token exchange failed (${resp.status})`)
   return data
 }
@@ -106,7 +108,9 @@ async function refreshTraktAccessToken(refreshToken: string) {
       grant_type: 'refresh_token',
     }),
   })
+  console.log('Refresh resp status:', resp.status);
   const data = await resp.json().catch(() => ({}))
+  console.log('Refresh data:', data);
   if (!resp.ok) throw new Error(data?.error_description || data?.error || `Token refresh failed (${resp.status})`)
   return data
 }
