@@ -204,7 +204,7 @@ const DiscoverHero: React.FC = () => {
 
     const details = shown?.details ?? activeDetails ?? null
     const displayKey = shown?.key ?? activeKey
-    const displayBackdrop = shown?.backdrop ?? activeBackdrop
+    // const displayBackdrop = shown?.backdrop ?? activeBackdrop
 
     const title = details?.title || active?.title || active?.name || ''
     const year = details?.year || active?.release_date?.slice(0, 4) || active?.first_air_date?.slice(0, 4) || ''
