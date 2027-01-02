@@ -10,6 +10,7 @@ import { usePageTitle } from '../hooks/usePageTitle'
 import { useMediaCardIcons } from '../hooks/useMediaCardIcons'
 import useDiscoverStore, { useDiscoverFilters, useDiscoverLoading, useDiscoverActions, useDiscoverWatchlistIds, useDiscoverShowAdded, useDiscoverResults, mediaKey } from '../stores/discoverStore'
 import MediaCard from '../components/media/MediaCard'
+import DiscoverHero from '../components/discover/DiscoverHero'
 import ConfirmModal from '../components/modals/ConfirmModal'
 import type { TMDBResult } from '../types'
 import { VirtuosoGrid } from 'react-virtuoso'
@@ -45,6 +46,18 @@ const Discover: React.FC = () => {
     const watchlistIds = useDiscoverWatchlistIds()
     const showAdded = useDiscoverShowAdded()
 
+    const { committedQuery } = useSearch()
+    const { isMobile } = useMobile()
+    const { showIcons } = useMediaCardIcons()
+
+    const showHero =
+        !filters.query &&
+        filters.mediaType === 'all' &&
+        filters.sortBy === 'popularity.desc' &&
+        filters.selectedGenres.length === 0 &&
+        filters.yearFrom === null &&
+        filters.yearTo === null
+
     // Compute visible results locally to ensure it is always in sync with results and filters
     const visibleResults = React.useMemo(() => {
         const base = showAdded || filters.mediaType === 'person'
@@ -63,12 +76,17 @@ const Discover: React.FC = () => {
         }
         return base
     }, [results, watchlistIds, showAdded, filters.mediaType, filters.query])
-    const { committedQuery } = useSearch()
-    const { isMobile } = useMobile()
-    const { showIcons } = useMediaCardIcons()
 
     // State for confirmation modal when removing from watchlist
     const [removeConfirmItem, setRemoveConfirmItem] = useState<TMDBResult | null>(null)
+
+    const previousShowHero = React.useRef(showHero)
+    useEffect(() => {
+        if (previousShowHero.current !== showHero) {
+            window.scrollTo({ top: 0, behavior: 'instant' })
+        }
+        previousShowHero.current = showHero
+    }, [showHero])
 
     
 
@@ -160,7 +178,8 @@ const Discover: React.FC = () => {
     }
     // style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}
     return (
-        <div className="discover-page">
+        <div className={`discover-page${showHero ? ' discover-page--with-hero' : ''}`}>
+            {showHero && <DiscoverHero />}
             <div className="discover-container" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
                 {loading.isLoading ? (
                     <div className="discover-loading" aria-live="polite">

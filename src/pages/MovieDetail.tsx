@@ -5,6 +5,7 @@ import { getMovieDetails, imageUrlOriginal, getBestBackdropPath, getBestPoster, 
 import { useLibraryStore } from '../stores/useLibraryStore'
 import { invalidateUserCache, getCachedOrFetch } from '../services/cacheService'
 import ConfirmModal from '../components/modals/ConfirmModal'
+import AddToListButton from '../components/media/AddToListButton'
 import type { TMDBResult, WatchlistItem } from '../types'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { launchCosmicConfetti } from '../utils/cosmicConfetti'
@@ -60,6 +61,16 @@ const MovieDetail: React.FC<MovieDetailProps> = ({ itemId: propId, onLoaded }) =
     const [markWatchedModal, setMarkWatchedModal] = useState<{ isOpen: boolean; markAsWatched: boolean } | null>(null)
     const [modalLoading, setModalLoading] = useState(false)
     const [backdropPainted, setBackdropPainted] = useState(false)
+
+    const addToListMedia = useMemo(() => details ? {
+        id: details.id,
+        media_type: 'movie' as const,
+        title: details.title,
+        poster_path: details.poster_path,
+        overview: details.overview,
+        vote_average: details.vote_average,
+        release_date: details.release_date,
+    } : null, [details])
 
     const watchlistItem = useLibraryStore((state) => state.allItems.find((item) => item.tmdb_id === Number(id)))
     const isInWatchlist = !!watchlistItem
@@ -478,6 +489,7 @@ const MovieDetail: React.FC<MovieDetailProps> = ({ itemId: propId, onLoaded }) =
                                     )}
                                 </>
                             )}
+                            {addToListMedia && <AddToListButton item={addToListMedia} />}
                             {trailerKey && (
                                 <button 
                                     className="detail-page__icon-btn"
@@ -698,6 +710,7 @@ const MovieDetail: React.FC<MovieDetailProps> = ({ itemId: propId, onLoaded }) =
                                     </button>
                                 </>
                             )}
+                            {addToListMedia && <AddToListButton item={addToListMedia} />}
                         </div>,
                         document.body
                         )}

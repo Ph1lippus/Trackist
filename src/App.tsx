@@ -26,6 +26,7 @@ import SecondaryNavbar from './components/layout/SecondaryNavbar'
 import MobileBottomNavbar from './components/layout/MobileBottomNavbar'
 import DetailSidebarToggle from './components/layout/DetailSidebarToggle'
 import PWAUpdateModal from './components/modals/PWAUpdateModal'
+import AddToListModal from './components/modals/AddToListModal'
 import DetailOverlay from './components/layout/DetailOverlay'
 import ScrollToTop from './components/layout/ScrollToTop'
 import Login from './pages/Login'
@@ -601,6 +602,7 @@ const AppContent: React.FC = () => {
             <ErrorBoundary resetKey={modalResetKey}>
                 <DetailOverlay />
             </ErrorBoundary>
+            <AddToListModal />
             {!isMfaPage && !hideFooter && !isDetailPage && <Footer loggedIn={Boolean(user)} authPage={isAuthPage} />}
             <PWAUpdateModal
                 isOpen={showUpdateModal}

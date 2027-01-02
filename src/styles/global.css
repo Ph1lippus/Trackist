@@ -14278,6 +14278,585 @@ html.native-app .detail-overlay__scroll--person {
     word-break: break-all;
 }
 
+/* ===== DISCOVER TRENDING HERO ===== */
+/* Pull the hero up behind the fixed navbar so the full-bleed backdrop starts at
+   the very top edge of the viewport. The navbar turns transparent while the
+   hero is visible (see .navbar-brand-row.discover-hero-active). */
+.discover-page--with-hero {
+    padding-left: 0;
+    padding-right: 0;
+    padding-top: 0 !important;
+    margin-top: calc(-1 * var(--navbar-height));
+}
+.discover-page--with-hero .discover-container {
+    padding-top: 1.5rem;
+}
+
+.navbar-brand-row.discover-hero-active .container.navbar-inner,
+.navbar-brand-row.discover-hero-active .navbar-inner.no-back-btn:not(.is-modal-open) {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+.navbar-brand-row.discover-hero-active::before,
+.navbar-brand-row.discover-hero-active::after {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    /* On mobile web the navbar is normally in-flow; overlay it so the hero
+       backdrop can sit behind it. */
+    .navbar-brand-row.discover-hero-active {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 100;
+        background: transparent !important;
+    }
+}
+
+.discover-hero {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    height: 100svh;
+    min-height: 540px;
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.discover-hero--loading {
+    background: linear-gradient(120deg, rgba(18, 18, 28, 0.4), rgba(18, 18, 28, 0.8));
+}
+
+.discover-hero__skeleton {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.04) 50%, transparent 80%);
+    background-size: 200% 100%;
+    animation: discoverHeroShimmer 1.8s linear infinite;
+}
+
+@keyframes discoverHeroShimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+
+.discover-hero__backdrops {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    /* Single mask on the container so crossfading backdrops don't double-stack
+       in the fade zone (which caused a bottom flash). */
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+}
+
+.discover-hero__backdrop {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center center;
+}
+
+.discover-hero__overlay {
+    position: absolute;
+    inset: 0;
+    background-color: rgba(15, 16, 27, 0.35);
+}
+
+.discover-hero__backdrop--enter {
+    animation: discoverHeroBackdropIn 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes discoverHeroBackdropIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.discover-hero__content {
+    position: relative;
+    z-index: 2;
+    width: 85%;
+    max-width: 85%;
+    height: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: calc(var(--navbar-height) + 4rem) 0 5rem;
+}
+
+.discover-hero__logo-section.detail-page__logo-section {
+    padding-left: 0;
+}
+
+.discover-hero__logo.detail-page__logo {
+    opacity: 0;
+    transition: opacity 180ms ease;
+}
+
+.discover-hero__logo.detail-page__logo.is-loaded {
+    opacity: 1;
+}
+
+.discover-hero__title.detail-page__title {
+    margin: 0;
+    max-width: 780px;
+    text-shadow: 0 4px 28px rgba(0, 0, 0, 0.65);
+    animation: discoverHeroCopyIn 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes discoverHeroCopyIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.discover-hero__content.detail-page__left {
+    flex: none;
+    overflow: visible;
+    min-height: 0;
+    max-width: 85%;
+}
+
+.discover-hero__content .detail-page__logo-section {
+    padding-left: 0;
+}
+
+.discover-hero__meta.detail-page__meta {
+    min-height: 34px;
+}
+
+.discover-hero__genres.detail-page__genres {
+    min-height: 34px;
+}
+
+.discover-hero__overview-section.detail-page__overview-section {
+    max-height: none;
+    overflow: visible;
+}
+
+.discover-hero__overview.detail-page__overview {
+    margin: 0;
+    max-width: 700px;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+    animation: discoverHeroCopyIn 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Same icon-only action buttons as the detail pages - no extra pills or borders. */
+.discover-hero__actions.detail-page__actions {
+    margin-top: 1.35rem;
+}
+
+.discover-hero__error {
+    margin: 0.75rem 0 0;
+    color: #ff8f8f;
+    font-size: 0.82rem;
+}
+
+.discover-hero__controls {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    position: absolute;
+    left: 0;
+    bottom: 3.75rem;
+}
+
+.discover-hero__arrow {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--color-platinum);
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+}
+
+.discover-hero__arrow:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+}
+
+.discover-hero__dots {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.discover-hero__dot {
+    width: 7px;
+    height: 7px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.28);
+    cursor: pointer;
+    transition: width 200ms ease, background 200ms ease;
+}
+
+.discover-hero__dot:hover {
+    background: rgba(255, 255, 255, 0.55);
+}
+
+.discover-hero__dot--active {
+    width: 22px;
+    background: var(--color-mint);
+}
+
+.discover-hero__rail-wrap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    padding: 1.25rem 0 1.5rem;
+}
+
+.discover-hero__rail {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.85rem;
+    width: 85%;
+    max-width: 85%;
+    margin: 0 auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.4rem 0.2rem 0.5rem;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    scroll-snap-type: x proximity;
+}
+
+.discover-hero__rail::-webkit-scrollbar {
+    display: none;
+}
+
+.discover-hero__thumb {
+    flex: 0 0 auto;
+    width: 112px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    scroll-snap-align: start;
+    opacity: 0.72;
+    transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.discover-hero__thumb img,
+.discover-hero__thumb-fallback {
+    width: 112px;
+    height: 168px;
+    object-fit: cover;
+    border: none;
+    border-radius: 10px;
+    background: rgba(18, 18, 28, 0.9);
+    box-shadow: none;
+    transition: transform 200ms ease;
+}
+
+.discover-hero__thumb-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(231, 232, 236, 0.5);
+}
+
+.discover-hero__thumb:hover {
+    opacity: 0.95;
+}
+
+.discover-hero__thumb:hover img,
+.discover-hero__thumb:hover .discover-hero__thumb-fallback {
+    transform: translateY(-3px);
+}
+
+.discover-hero__thumb--active {
+    opacity: 1;
+}
+
+.discover-hero__thumb--active img,
+.discover-hero__thumb--active .discover-hero__thumb-fallback {
+    box-shadow: none;
+    transform: translateY(-4px) scale(1.03);
+}
+
+@media (max-width: 768px) {
+    /* Mobile web: page-main adds (navbar-height + 0.5rem) on top */
+    .discover-page--with-hero {
+        padding-top: 0 !important;
+        margin-top: calc(-1 * (var(--navbar-height) + 0.5rem));
+    }
+    /* Native app: navbar sits in normal flow, so offset by its height only */
+    html.native-app .discover-page--with-hero {
+        padding-top: 0 !important;
+        margin-top: calc(-1 * var(--navbar-height));
+    }
+    .discover-hero {
+        height: calc(100vh - var(--bottom-nav-height));
+        height: calc(100svh - var(--bottom-nav-height));
+        min-height: 480px;
+    }
+    html.native-app .discover-hero {
+        height: calc(100svh - var(--bottom-nav-height));
+    }
+    .discover-hero__backdrops {
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 0%, #000 60%, transparent 100%);
+    }
+    .discover-hero__content {
+        width: 100%;
+        max-width: 100%;
+        padding: calc(var(--navbar-height) + 1.25rem) 1.25rem 3.75rem;
+        justify-content: flex-start;
+    }
+    .discover-hero__logo {
+        width: min(320px, 78vw);
+        max-height: 120px;
+    }
+    .discover-hero__title {
+        font-size: clamp(1.9rem, 8vw, 2.8rem);
+    }
+    .discover-hero__overview {
+        -webkit-line-clamp: 3;
+        font-size: 0.88rem;
+    }
+    .discover-hero__actions.detail-page__actions {
+        margin-top: 1rem;
+    }
+    .discover-hero__controls {
+        margin-top: 0;
+        left: 1.25rem;
+        bottom: 2rem;
+    }
+    .discover-hero__rail-wrap {
+        padding: 0.75rem 0 1rem;
+    }
+    .discover-hero__rail {
+        width: 100%;
+        max-width: 100%;
+        padding: 0.3rem 1.25rem 0.4rem;
+        gap: 0.65rem;
+    }
+    .discover-hero__thumb,
+    .discover-hero__thumb img,
+    .discover-hero__thumb-fallback {
+        width: 84px;
+    }
+    .discover-hero__thumb img,
+    .discover-hero__thumb-fallback {
+        height: 126px;
+    }
+}
+
+@media (max-height: 780px) and (min-width: 769px) {
+    .discover-hero__content {
+        padding-bottom: 5rem;
+    }
+    .discover-hero__title {
+        font-size: clamp(1.9rem, 4vw, 3.4rem);
+    }
+    .discover-hero__overview {
+        -webkit-line-clamp: 2;
+        margin-top: 0.7rem;
+    }
+    .discover-hero__actions.detail-page__actions {
+        margin-top: 1rem;
+    }
+    .discover-hero__controls {
+        bottom: 2rem;
+    }
+    .discover-hero__thumb,
+    .discover-hero__thumb img,
+    .discover-hero__thumb-fallback {
+        width: 92px;
+    }
+    .discover-hero__thumb img,
+    .discover-hero__thumb-fallback {
+        height: 138px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .discover-hero__backdrop--enter,
+    .discover-hero__title,
+    .discover-hero__overview,
+    .discover-hero__skeleton {
+        animation: none;
+    }
+}
+
+/* ===== ADD TO LIST MODAL (matches ConfirmModal: borderless, rounded) ===== */
+.add-to-list-modal-overlay {
+    z-index: 4100;
+}
+
+.add-to-list-modal.confirm-modal-content {
+    border: none;
+    max-width: 360px;
+    max-height: min(82vh, 640px);
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    overflow-y: auto;
+}
+
+.add-to-list-modal.confirm-modal-content .confirm-modal-message {
+    margin-bottom: 0.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.add-to-list-modal__error,
+.add-to-list-modal__success {
+    margin: 0;
+    font-size: 0.8rem;
+    padding: 0.5rem 0.75rem;
+    border: none;
+    border-radius: 20px;
+    line-height: 1.4;
+}
+
+.add-to-list-modal__error {
+    color: #ff6b6b;
+    background: rgba(255, 107, 107, 0.1);
+}
+
+.add-to-list-modal__success {
+    color: var(--color-primary);
+    background: rgba(133, 138, 227, 0.12);
+}
+
+.add-to-list-modal__lists {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    overflow-y: auto;
+    max-height: 260px;
+}
+
+.add-to-list-modal__state {
+    padding: 1rem 0.5rem;
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.add-to-list-modal__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.65rem 0.9rem;
+    border: none;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--color-platinum);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: background 150ms ease;
+}
+
+.add-to-list-modal__row:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.add-to-list-modal__row--added {
+    cursor: default;
+}
+
+.add-to-list-modal__list-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.add-to-list-modal__added-badge {
+    color: var(--color-primary);
+    font-size: 0.78rem;
+    flex-shrink: 0;
+}
+
+.add-to-list-modal__create {
+    display: flex;
+    gap: 0.5rem;
+    padding-top: 0.25rem;
+}
+
+.add-to-list-modal__create input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.65rem 0.9rem;
+    border: none;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--color-platinum);
+    font-size: 0.85rem;
+    outline: none;
+    transition: background 150ms ease;
+}
+
+.add-to-list-modal__create input::placeholder {
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.add-to-list-modal__create input:focus {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.add-to-list-modal__create button {
+    padding: 0.65rem 0.95rem;
+    border: none;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--color-primary);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 150ms ease;
+}
+
+.add-to-list-modal__create button:hover:not(:disabled) {
+    background: rgba(133, 138, 227, 0.18);
+}
+
+.add-to-list-modal__create button:disabled,
+.confirm-modal-actions .confirm-modal-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.add-to-list-modal .confirm-modal-actions {
+    margin-top: 0.2rem;
+}
+
+.add-to-list-modal .confirm-modal-btn {
+    border: none;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--color-platinum);
+}
+
+.add-to-list-modal .confirm-modal-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+}
+
 /* Backup Codes */
 .mfa-backup-codes {
     display: grid;

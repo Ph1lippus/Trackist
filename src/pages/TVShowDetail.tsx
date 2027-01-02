@@ -10,6 +10,7 @@ import { markEpisodeWatched, unmarkEpisodeWatched, markEpisodesWatched, unmarkEp
 import { useLibraryStore } from '../stores/useLibraryStore'
 import { invalidateUserCache, getCachedOrFetch } from '../services/cacheService'
 import ConfirmModal from '../components/modals/ConfirmModal'
+import AddToListButton from '../components/media/AddToListButton'
 import EpisodeChoiceModal from '../components/modals/EpisodeChoiceModal'
 import type { TMDBResult, WatchlistItem } from '../types'
 import { usePageTitle } from '../hooks/usePageTitle'
@@ -72,6 +73,15 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
     const isActiveDetail = useIsActiveDetail('tv', id)
     const [details, setDetails] = useState<TMDBResult | null>(null)
     usePageTitle(details?.name ? `${details.name} - Track1st` : 'Track1st - TV Show Detail', propId != null ? detailEntryKey('tv', propId) : undefined)
+    const addToListMedia = useMemo(() => details ? {
+        id: details.id,
+        media_type: 'tv' as const,
+        name: details.name,
+        poster_path: details.poster_path,
+        overview: details.overview,
+        vote_average: details.vote_average,
+        first_air_date: details.first_air_date,
+    } : null, [details])
     const [loading, setLoading] = useState(true)
     const [adding, setAdding] = useState(false)
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false)
@@ -1533,6 +1543,7 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                         )}
                                     </>
                                 )}
+                                {addToListMedia && <AddToListButton item={addToListMedia} />}
                                 {trailerKey && (
                                     <button 
                                         className="detail-page__icon-btn"
@@ -1712,6 +1723,7 @@ const TVShowDetail: React.FC<TVShowDetailProps> = ({ itemId: propId, onLoaded })
                                         </button>
                                     </>
                                 )}
+                                {addToListMedia && <AddToListButton item={addToListMedia} />}
                             </div>,
                             document.body
                             ))}

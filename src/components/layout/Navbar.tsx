@@ -142,10 +142,13 @@ const Navbar: React.FC<NavbarProps> = ({ currentMonth, navigateMonth, canGoBack,
     const detailModalOpen = useDetailModalStore((s) => s.isOpen || s.isExiting);
     const detailModalType = useDetailModalStore((s) => (s.isOpen || s.isExiting) ? s.type : null);
     const isSearchPage = location.pathname === '/Search';
-    // Navbar is transparent (see-through over content) on detail pages
-    // and while the detail modal is open, per the detail-page design.
+    const discoverHeroVisible = useDiscoverStore((state) => state.heroVisible);
+    // Navbar is transparent (see-through over content) on detail pages,
+    // while the detail modal is open, and while the Discover trending hero
+    // fills the first viewport so the backdrop reaches the very top edge.
     const isTransparentNavbar = isDetailPage ||
-        Boolean(detailModalOpen && detailModalType === 'person');
+        Boolean(detailModalOpen && detailModalType === 'person') ||
+        discoverHeroVisible && (location.pathname === '/Discover' || location.pathname === '/');
     const showBackButton = Boolean(isDetailPage || isListDetailPage || isListEditPage || isSettingsSubPage || detailModalOpen || isSearchPage);
     
     const showSearchBar = !detailModalOpen && !isListEditPage && user && !['/login', '/register'].includes(location.pathname) &&
@@ -689,7 +692,7 @@ const Navbar: React.FC<NavbarProps> = ({ currentMonth, navigateMonth, canGoBack,
     ), [filtersOpen, filtersClosing, stagedSort, stagedYearFrom, stagedYearTo, stagedShowAdded, stagedGenres, stagedMedia, discoverGenres, thisYear, closeFilters, setStagedSort, setStagedYearFrom, setStagedYearTo, setStagedShowAdded, setStagedGenres, setStagedMedia, handleCancelAllFilters, handleApplyFilters]);
 
     return (
-        <nav className={`navbar-brand-row${detailModalOpen ? ' is-modal-open' : ''}`} aria-label="Main navigation">
+        <nav className={`navbar-brand-row${detailModalOpen ? ' is-modal-open' : ''}${discoverHeroVisible ? ' discover-hero-active' : ''}`} aria-label="Main navigation">
             <div className={`container navbar-inner${showBackButton ? '' : ' no-back-btn'}${isSearchPage ? ' is-search' : ''}${detailModalOpen ? ' is-modal-open' : ''}${isTransparentNavbar ? ' navbar-transparent' : ''}`}>
                 <div className="navbar-left">
                     {showBackButton && (

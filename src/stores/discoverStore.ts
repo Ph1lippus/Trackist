@@ -54,6 +54,7 @@ interface DiscoverState {
     isDataLoaded: boolean
     showAdded: boolean
     sessionAddedIds: Set<number>
+    heroVisible: boolean
     
     // Computed
     visibleResults: TMDBResult[]
@@ -67,6 +68,7 @@ interface DiscoverState {
     setWatchlistIds: (ids: Set<string>) => void
     setShowAdded: (show: boolean) => void
     setSessionAddedIds: (ids: Set<number>) => void
+    setHeroVisible: (visible: boolean) => void
     addToWatchlist: (id: number, item?: TMDBResult) => Promise<void>
     removeFromWatchlist: (id: number, mediaType?: string) => Promise<void>
     resetFilters: () => void
@@ -99,6 +101,7 @@ const useDiscoverStore = create<DiscoverState>((set, get) => ({
     isDataLoaded: false,
     showAdded: true,
     sessionAddedIds: new Set<number>(),
+    heroVisible: false,
     visibleResults: [],
 
     // Actions
@@ -126,6 +129,8 @@ const useDiscoverStore = create<DiscoverState>((set, get) => ({
     setShowAdded: (showAdded) => set({ showAdded }),
 
     setSessionAddedIds: (sessionAddedIds: Set<number>) => set({ sessionAddedIds }),
+
+    setHeroVisible: (heroVisible) => set({ heroVisible }),
 
     addToWatchlist: async (id, item?) => {
         const { data: { user } } = await supabase.auth.getUser()
